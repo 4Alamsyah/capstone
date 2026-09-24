@@ -65,6 +65,12 @@ class WorkOrderController extends Controller
 
                 $leadTimeHours = max(0, round($startAt->diffInMinutes($endAt) / 60, 2));
 
+                $targetAt = $workOrder->scheduled_date?->copy()->endOfDay();
+                $targetHours = $targetAt ? max(0, round($startAt->diffInMinutes($targetAt) / 60, 2)) : null;
+                $leadTimePercentage = $targetHours && $targetHours > 0
+                    ? round(($leadTimeHours / $targetHours) * 100, 1)
+                    : null;
+
                 return [
                     'id' => $workOrder->id,
                     'wo_number' => $workOrder->wo_number,
@@ -79,6 +85,8 @@ class WorkOrderController extends Controller
                     'created_at' => $startAt->format('Y-m-d H:i'),
                     'ended_at' => $endAt->format('Y-m-d H:i'),
                     'lead_time_hours' => $leadTimeHours,
+                    'target_hours' => $targetHours,
+                    'lead_time_percentage' => $leadTimePercentage,
                     'timeline' => $workOrder->logs->map(function (WorkOrderLog $log) use ($startAt): array {
                         $hoursFromStart = max(0, round($startAt->diffInMinutes($log->created_at) / 60, 2));
 
@@ -251,11 +259,13 @@ class WorkOrderController extends Controller
                 'id'   => $bom->id,
                 'name' => $bom->name,
                 'part' => [
-                    'id'          => $bom->part->id,
-                    'part_number' => $bom->part->part_number,
-                    'name'        => $bom->part->name,
+                    'id'                   => $bom->part->id,
+                    'part_number'          => $bom->part->part_number,
+                    'name'                 => $bom->part->name,
+                    'default_warehouse_id' => $bom->part->default_warehouse_id,
                 ],
             ]),
+            'warehouses'    => Warehouse::query()->orderBy('code')->get(['id', 'code', 'name']),
             'nextWoNumber'  => WorkOrder::generateNumber(),
         ]);
     }
@@ -268,6 +278,7 @@ class WorkOrderController extends Controller
         $wo = WorkOrder::create([
             'wo_number'      => WorkOrder::generateNumber(),
             'bom_id'         => $request->validated()['bom_id'],
+            'warehouse_id'   => $request->validated()['warehouse_id'] ?? null,
             'quantity'       => $request->validated()['quantity'],
             'status'         => 'draft',
             'scheduled_date' => $request->validated()['scheduled_date'] ?? null,
@@ -301,7 +312,8 @@ class WorkOrderController extends Controller
             'reports.reporter',
         ]);
 
-        $componentRequirements = $this->buildComponentRequirements($workOrder->bom->items, (float) $workOrder->quantity);
+        $warehouses = Warehouse::query()->orderBy('code')->get(['id', 'code', 'name']);
+        $componentRequirements = $this->buildComponentRequirements($workOrder->bom->items, (float) $workOrder->quantity, [], $warehouses);
 
         return Inertia::render('work-orders/ReportForm', [
             'workOrder' => [
@@ -310,6 +322,7 @@ class WorkOrderController extends Controller
                 'status' => $workOrder->status,
                 'quantity' => (string) $workOrder->quantity,
                 'scheduled_date' => $workOrder->scheduled_date?->format('Y-m-d'),
+                'warehouse_id' => $workOrder->warehouse_id,
                 'bom' => [
                     'id' => $workOrder->bom->id,
                     'name' => $workOrder->bom->name,
@@ -329,11 +342,13 @@ class WorkOrderController extends Controller
                 'new_status' => $report->new_status,
                 'good_quantity' => (string) $report->good_quantity,
                 'reject_quantity' => (string) $report->reject_quantity,
+                'reject_reason' => $report->reject_reason,
                 'notes' => $report->notes,
                 'reported_by' => $report->reporter?->name,
                 'created_at' => $report->created_at->format('Y-m-d H:i'),
             ])->values(),
             'statusLabels' => WorkOrder::statusLabels(),
+            'rejectReasons' => WorkOrder::qcRejectReasons(),
         ]);
     }
 
@@ -369,7 +384,7 @@ class WorkOrderController extends Controller
             $plannedQuantity = (float) $workOrder->quantity;
 
             $newStatus = match (true) {
-                $plannedQuantity > 0 && $totalGoodQuantity >= $plannedQuantity => 'completed',
+                $plannedQuantity > 0 && $totalGoodQuantity >= $plannedQuantity => 'qc',
                 $totalGoodQuantity > 0 => 'in_progress',
                 default => $previousStatus,
             };
@@ -381,6 +396,7 @@ class WorkOrderController extends Controller
                 'new_status' => $newStatus,
                 'good_quantity' => $validated['good_quantity'],
                 'reject_quantity' => $validated['reject_quantity'] ?? 0,
+                'reject_reason' => $validated['reject_reason'] ?? null,
                 'notes' => $validated['notes'] ?? null,
             ]);
 
@@ -443,16 +459,18 @@ class WorkOrderController extends Controller
                 'reported',
                 'Manufacture order reported',
                 sprintf(
-                    'Status changed from %s to %s. Good qty: %s, reject qty: %s.',
+                    'Status changed from %s to %s. Good qty: %s, reject qty: %s.%s',
                     WorkOrder::statusLabels()[$report->previous_status] ?? $report->previous_status,
                     WorkOrder::statusLabels()[$report->new_status] ?? $report->new_status,
                     $report->good_quantity,
                     $report->reject_quantity,
+                    $report->reject_reason ? ' Reject reason: '.(WorkOrder::qcRejectReasons()[$report->reject_reason] ?? $report->reject_reason).'.' : '',
                 ),
                 [
                     'report_id' => $report->id,
                     'previous_status' => $report->previous_status,
                     'new_status' => $report->new_status,
+                    'reject_reason' => $report->reject_reason,
                 ],
                 $request->user()?->id,
             );
@@ -462,11 +480,74 @@ class WorkOrderController extends Controller
     }
 
     /**
+     * Pass QC on a fully-produced work order. This is a direct pass/reject
+     * decision by QC staff and does not require management/BOD approval.
+     */
+    public function qcPass(Request $request, WorkOrder $workOrder): RedirectResponse
+    {
+        if ($workOrder->status !== 'qc') {
+            throw ValidationException::withMessages([
+                'work_order' => 'MO tidak dalam status menunggu QC.',
+            ]);
+        }
+
+        $workOrder->update(['status' => 'completed']);
+
+        $this->logWorkOrder(
+            $workOrder,
+            'qc_passed',
+            'QC passed',
+            'Barang jadi lolos QC dan MO ditandai selesai.',
+            null,
+            $request->user()?->id,
+        );
+
+        return back()->with('success', 'QC lolos, MO ditandai selesai.');
+    }
+
+    /**
+     * Reject QC on a fully-produced work order, sending it back for rework.
+     */
+    public function qcReject(Request $request, WorkOrder $workOrder): RedirectResponse
+    {
+        if ($workOrder->status !== 'qc') {
+            throw ValidationException::withMessages([
+                'work_order' => 'MO tidak dalam status menunggu QC.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'reject_reason' => ['required', 'string', 'in:'.implode(',', array_keys(WorkOrder::qcRejectReasons()))],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        $workOrder->update(['status' => 'in_progress']);
+
+        $this->logWorkOrder(
+            $workOrder,
+            'qc_rejected',
+            'QC rejected',
+            sprintf(
+                'Barang jadi tidak lolos QC (%s). MO dikembalikan ke in progress untuk rework.%s',
+                WorkOrder::qcRejectReasons()[$validated['reject_reason']],
+                $validated['notes'] ? ' Catatan: '.$validated['notes'] : '',
+            ),
+            [
+                'reject_reason' => $validated['reject_reason'],
+                'notes' => $validated['notes'] ?? null,
+            ],
+            $request->user()?->id,
+        );
+
+        return back()->with('success', 'QC ditolak, MO dikembalikan untuk rework.');
+    }
+
+    /**
      * Show a single work order.
      */
     public function show(WorkOrder $workOrder): Response
     {
-        $workOrder->load(['bom.part', 'bom.items.componentPart', 'bom.items.workCenter', 'purchaseOrder', 'reports']);
+        $workOrder->load(['bom.part', 'bom.items.componentPart', 'bom.items.workCenter', 'purchaseOrder', 'warehouse', 'reports']);
 
         return Inertia::render('work-orders/Show', [
             'workOrder' => [
@@ -481,6 +562,11 @@ class WorkOrderController extends Controller
                 'purchase_order' => [
                     'id' => $workOrder->purchaseOrder?->id,
                     'po_number' => $workOrder->purchaseOrder?->po_number,
+                ],
+                'warehouse' => [
+                    'id' => $workOrder->warehouse?->id,
+                    'code' => $workOrder->warehouse?->code,
+                    'name' => $workOrder->warehouse?->name,
                 ],
                 'reports_count' => $workOrder->reports->count(),
                 'bom'            => [
@@ -503,6 +589,8 @@ class WorkOrderController extends Controller
                 ],
             ],
             'statusLabels' => WorkOrder::statusLabels(),
+            'qcRejectReasons' => WorkOrder::qcRejectReasons(),
+            'warehouses' => Warehouse::query()->orderBy('code')->get(['id', 'code', 'name']),
         ]);
     }
 
@@ -511,7 +599,7 @@ class WorkOrderController extends Controller
      */
     public function update(UpdateWorkOrderRequest $request, WorkOrder $workOrder): RedirectResponse
     {
-        $before = $workOrder->only(['status', 'quantity', 'scheduled_date', 'notes']);
+        $before = $workOrder->only(['status', 'warehouse_id', 'quantity', 'scheduled_date', 'notes']);
 
         $workOrder->update($request->validated());
 
@@ -525,7 +613,7 @@ class WorkOrderController extends Controller
                 'Updated fields: '.implode(', ', $changes),
                 [
                     'before' => $before,
-                    'after' => $workOrder->only(['status', 'quantity', 'scheduled_date', 'notes']),
+                    'after' => $workOrder->only(['status', 'warehouse_id', 'quantity', 'scheduled_date', 'notes']),
                 ],
                 $request->user()?->id,
             );
@@ -584,6 +672,62 @@ class WorkOrderController extends Controller
                 'prev_page_url' => $logs->previousPageUrl(),
                 'next_page_url' => $logs->nextPageUrl(),
             ],
+        ]);
+    }
+
+    /**
+     * History of QC pass/reject decisions across all work orders.
+     */
+    public function qcHistory(Request $request): Response
+    {
+        $search = trim((string) $request->string('search'));
+
+        $logs = WorkOrderLog::query()
+            ->whereIn('log_type', ['qc_passed', 'qc_rejected'])
+            ->with(['workOrder.bom.part', 'user'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($inner) use ($search): void {
+                    $inner->where('description', 'like', "%{$search}%")
+                        ->orWhereHas('workOrder', function ($workOrderQuery) use ($search): void {
+                            $workOrderQuery->where('wo_number', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->latest()
+            ->paginate(20)
+            ->withQueryString();
+
+        return Inertia::render('work-orders/QcHistory', [
+            'logs' => collect($logs->items())->map(fn (WorkOrderLog $log): array => [
+                'id' => $log->id,
+                'log_type' => $log->log_type,
+                'title' => $log->title,
+                'description' => $log->description,
+                'reject_reason' => $log->metadata['reject_reason'] ?? null,
+                'notes' => $log->metadata['notes'] ?? null,
+                'created_at' => $log->created_at->format('Y-m-d H:i'),
+                'user_name' => $log->user?->name,
+                'work_order' => [
+                    'id' => $log->workOrder?->id,
+                    'wo_number' => $log->workOrder?->wo_number,
+                    'part_number' => $log->workOrder?->bom?->part?->part_number,
+                    'part_name' => $log->workOrder?->bom?->part?->name,
+                ],
+            ])->values(),
+            'filters' => [
+                'search' => $search,
+            ],
+            'pagination' => [
+                'current_page' => $logs->currentPage(),
+                'last_page' => $logs->lastPage(),
+                'per_page' => $logs->perPage(),
+                'total' => $logs->total(),
+                'from' => $logs->firstItem(),
+                'to' => $logs->lastItem(),
+                'prev_page_url' => $logs->previousPageUrl(),
+                'next_page_url' => $logs->nextPageUrl(),
+            ],
+            'qcRejectReasons' => WorkOrder::qcRejectReasons(),
         ]);
     }
 
@@ -902,6 +1046,7 @@ class WorkOrderController extends Controller
         $workOrder = WorkOrder::create([
             'wo_number' => WorkOrder::generateNumber(),
             'bom_id' => $bom->id,
+            'warehouse_id' => $part->default_warehouse_id,
             'quantity' => $quantity,
             'status' => 'draft',
             'notes' => $notesMarker.' - stock '.$part->part_number.' tidak cukup.',
@@ -950,11 +1095,13 @@ class WorkOrderController extends Controller
      * @param  list<int>  $visited
      * @return list<array<string, mixed>>
      */
-    private function buildComponentRequirements(Collection $bomItems, float $parentQuantity, array $visited = []): array
+    private function buildComponentRequirements(Collection $bomItems, float $parentQuantity, array $visited = [], ?Collection $warehouses = null): array
     {
+        $warehouses ??= Warehouse::query()->orderBy('code')->get(['id', 'code', 'name']);
+
         return $bomItems
             ->filter(fn (BomItem $item): bool => $item->line_type === 'part' && $item->componentPart !== null)
-            ->map(function (BomItem $item) use ($parentQuantity, $visited): array {
+            ->map(function (BomItem $item) use ($parentQuantity, $visited, $warehouses): array {
                 $part = $item->componentPart;
                 $recommendedQuantity = (int) max(0, round($parentQuantity * (float) $item->quantity));
                 $subBom = in_array($part->id, $visited, true) ? null : $part->activeBom();
@@ -963,6 +1110,8 @@ class WorkOrderController extends Controller
                 if ($isOrderOriented) {
                     $subBom->load(['items.componentPart.stocks.warehouse', 'items.workCenter']);
                 }
+
+                $stocksByWarehouse = $part->stocks->keyBy('warehouse_id');
 
                 $node = [
                     'bom_item_id' => $item->id,
@@ -976,16 +1125,18 @@ class WorkOrderController extends Controller
                     'bom_name' => $subBom?->name,
                     'planning_strategy' => $subBom?->planning_strategy,
                     'default_warehouse_id' => $part->default_warehouse_id,
-                    'stocks' => $part->stocks
-                        ->map(fn (Stock $stock): array => [
-                            'warehouse_id' => $stock->warehouse_id,
-                            'warehouse_code' => $stock->warehouse?->code,
-                            'warehouse_name' => $stock->warehouse?->name,
-                            'quantity' => (int) $stock->quantity,
+                    // List every warehouse (not just ones with an existing Stock row) so
+                    // materials that have never had a recorded movement are still selectable.
+                    'stocks' => $warehouses
+                        ->map(fn (Warehouse $warehouse): array => [
+                            'warehouse_id' => $warehouse->id,
+                            'warehouse_code' => $warehouse->code,
+                            'warehouse_name' => $warehouse->name,
+                            'quantity' => (int) ($stocksByWarehouse->get($warehouse->id)?->quantity ?? 0),
                         ])
                         ->values(),
                     'children' => $isOrderOriented
-                        ? $this->buildComponentRequirements($subBom->items, $recommendedQuantity, [...$visited, $part->id])
+                        ? $this->buildComponentRequirements($subBom->items, $recommendedQuantity, [...$visited, $part->id], $warehouses)
                         : [],
                 ];
 

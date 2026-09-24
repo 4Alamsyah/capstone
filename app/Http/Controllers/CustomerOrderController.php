@@ -1090,8 +1090,24 @@ class CustomerOrderController extends Controller
         $pdf = Pdf::loadView('documents.delivery-order', [
             'order' => $customerOrder,
             'documentNumber' => $documentNumber,
+            'logoDataUri' => $this->companyLogoDataUri(),
         ])->setPaper('a4', 'portrait');
 
         return $pdf->stream("Delivery-Order-{$documentNumber}.pdf");
+    }
+
+    /**
+     * Inline the company logo as a base64 data URI so dompdf can render it
+     * without needing remote/local file access enabled.
+     */
+    private function companyLogoDataUri(): ?string
+    {
+        $path = public_path('denki.png');
+
+        if (! is_file($path)) {
+            return null;
+        }
+
+        return 'data:image/png;base64,'.base64_encode((string) file_get_contents($path));
     }
 }

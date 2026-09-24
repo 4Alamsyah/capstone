@@ -15,6 +15,7 @@ class WorkOrderReport extends Model
         'new_status',
         'good_quantity',
         'reject_quantity',
+        'reject_reason',
         'notes',
     ];
 

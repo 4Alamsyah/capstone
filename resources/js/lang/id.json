@@ -16,6 +16,7 @@
         "mo_list": "Daftar MO",
         "report_mo": "Laporan MO",
         "log_mo": "Log MO",
+        "qc_history": "History QC",
         "lead_time": "Lead Time",
         "work_center": "Work Center",
         "sales": "Penjualan",
@@ -64,6 +65,7 @@
         "exchange_rates": "Exchange Rate",
         "general_setting": "Pengaturan Umum",
         "payment_terms": "Termin Pembayaran",
+        "qc_reject_reasons": "Reject Reason QC",
         "role_access": "Akses Role",
         "repository": "Repository",
         "documentation": "Dokumentasi"

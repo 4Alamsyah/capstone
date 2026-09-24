@@ -18,6 +18,7 @@ class StoreWorkOrderRequest extends FormRequest
     {
         return [
             'bom_id'         => ['required', 'integer', 'exists:boms,id'],
+            'warehouse_id'   => ['nullable', 'integer', 'exists:warehouses,id'],
             'quantity'       => ['required', 'numeric', 'min:0.0001'],
             'scheduled_date' => ['nullable', 'date'],
             'notes'          => ['nullable', 'string', 'max:1000'],

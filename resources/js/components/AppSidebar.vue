@@ -75,6 +75,7 @@ const HREF_PERMISSION_KEYS: Record<string, string> = {
     '/work-orders': 'module.manufacturing.work_orders',
     '/work-orders/report': 'module.manufacturing.work_orders',
     '/work-orders/logs': 'module.manufacturing.work_orders',
+    '/work-orders/qc-history': 'module.manufacturing.work_orders',
     '/work-orders/lead-time': 'module.manufacturing.work_orders',
     '/work-centers': 'module.manufacturing.work_centers',
 
@@ -115,6 +116,7 @@ const HREF_PERMISSION_KEYS: Record<string, string> = {
 
     '/settings/general': 'module.settings.general',
     '/settings/general/payment-terms': 'module.settings.general',
+    '/settings/general/qc-reject-reasons': 'module.settings.general',
     '/settings/role-access': 'module.settings.role_access',
 };
 
@@ -239,6 +241,10 @@ const mainNavItems = computed<NavItem[]>(() => {
                         {
                             title: t('nav.log_mo'),
                             href: '/work-orders/logs',
+                        },
+                        {
+                            title: t('nav.qc_history'),
+                            href: '/work-orders/qc-history',
                         },
                         {
                             title: t('nav.lead_time'),
@@ -467,6 +473,10 @@ const mainNavItems = computed<NavItem[]>(() => {
                 {
                     title: t('nav.payment_terms'),
                     href: '/settings/general/payment-terms',
+                },
+                {
+                    title: t('nav.qc_reject_reasons'),
+                    href: '/settings/general/qc-reject-reasons',
                 },
                 {
                     title: t('nav.role_access'),

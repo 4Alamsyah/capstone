@@ -782,6 +782,7 @@ class PurchaseOrderController extends Controller
                 'project_code' => $purchaseOrder->project_code,
                 'bom_id' => $bom->id,
                 'purchase_order_id' => $purchaseOrder->id,
+                'warehouse_id' => $items->first()?->part?->default_warehouse_id,
                 'quantity' => $quantity,
                 'status' => 'draft',
                 'scheduled_date' => $purchaseOrder->expected_date ?? $purchaseOrder->order_date,

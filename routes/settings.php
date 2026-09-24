@@ -34,6 +34,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('settings/general/payment-terms', [GeneralSettingController::class, 'storePaymentTerm'])->middleware('permission:module.settings.general,full')->name('general-settings.payment-terms.store');
         Route::patch('settings/general/payment-terms/{index}', [GeneralSettingController::class, 'updatePaymentTerm'])->middleware('permission:module.settings.general,edit')->name('general-settings.payment-terms.update');
         Route::delete('settings/general/payment-terms/{index}', [GeneralSettingController::class, 'destroyPaymentTerm'])->middleware('permission:module.settings.general,full')->name('general-settings.payment-terms.destroy');
+        Route::get('settings/general/qc-reject-reasons', [GeneralSettingController::class, 'qcRejectReasons'])->name('general-settings.qc-reject-reasons.edit');
+        Route::post('settings/general/qc-reject-reasons', [GeneralSettingController::class, 'storeQcRejectReason'])->middleware('permission:module.settings.general,full')->name('general-settings.qc-reject-reasons.store');
+        Route::patch('settings/general/qc-reject-reasons/{index}', [GeneralSettingController::class, 'updateQcRejectReason'])->middleware('permission:module.settings.general,edit')->name('general-settings.qc-reject-reasons.update');
+        Route::delete('settings/general/qc-reject-reasons/{index}', [GeneralSettingController::class, 'destroyQcRejectReason'])->middleware('permission:module.settings.general,full')->name('general-settings.qc-reject-reasons.destroy');
     });
 
     Route::middleware('permission:module.settings.role_access')->group(function (): void {

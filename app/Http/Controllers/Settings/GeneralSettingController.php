@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\Currency;
+use App\Models\WorkOrder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -256,5 +258,81 @@ class GeneralSettingController extends Controller
         }
 
         return false;
+    }
+
+    public function qcRejectReasons(): Response
+    {
+        return Inertia::render('settings/QcRejectReasons', [
+            'qcRejectReasons' => WorkOrder::allQcRejectReasons(),
+            'status' => session('status'),
+        ]);
+    }
+
+    public function storeQcRejectReason(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:150'],
+        ]);
+
+        $reason = trim(preg_replace('/\s+/', ' ', $validated['reason']) ?? '');
+
+        if ($reason === '') {
+            return to_route('general-settings.qc-reject-reasons.edit');
+        }
+
+        $reasons = WorkOrder::allQcRejectReasons();
+        $existingKeys = collect($reasons)->pluck('key')->all();
+
+        $key = Str::slug($reason, '_');
+        $key = $key !== '' ? $key : 'reason';
+        $baseKey = $key;
+        $suffix = 1;
+
+        while (in_array($key, $existingKeys, true)) {
+            $suffix++;
+            $key = $baseKey.'_'.$suffix;
+        }
+
+        $reasons[] = ['key' => $key, 'reason' => $reason, 'is_active' => true];
+
+        WorkOrder::saveQcRejectReasons($reasons);
+
+        return to_route('general-settings.qc-reject-reasons.edit')->with('status', 'qc-reject-reason-added');
+    }
+
+    public function updateQcRejectReason(Request $request, int $index): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:150'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $reasons = WorkOrder::allQcRejectReasons();
+
+        if (! isset($reasons[$index])) {
+            return to_route('general-settings.qc-reject-reasons.edit')->with('status', 'qc-reject-reason-not-found');
+        }
+
+        $reasons[$index]['reason'] = trim(preg_replace('/\s+/', ' ', $validated['reason']) ?? '');
+        $reasons[$index]['is_active'] = (bool) ($validated['is_active'] ?? false);
+
+        WorkOrder::saveQcRejectReasons($reasons);
+
+        return to_route('general-settings.qc-reject-reasons.edit')->with('status', 'qc-reject-reason-updated');
+    }
+
+    public function destroyQcRejectReason(int $index): RedirectResponse
+    {
+        $reasons = WorkOrder::allQcRejectReasons();
+
+        if (! isset($reasons[$index])) {
+            return to_route('general-settings.qc-reject-reasons.edit')->with('status', 'qc-reject-reason-not-found');
+        }
+
+        unset($reasons[$index]);
+
+        WorkOrder::saveQcRejectReasons(array_values($reasons));
+
+        return to_route('general-settings.qc-reject-reasons.edit')->with('status', 'qc-reject-reason-removed');
     }
 }

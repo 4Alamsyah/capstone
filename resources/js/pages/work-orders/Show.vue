@@ -31,6 +31,11 @@ type WorkOrderDetail = {
         id: number | null;
         po_number: string | null;
     };
+    warehouse: {
+        id: number | null;
+        code: string | null;
+        name: string | null;
+    };
     reports_count: number;
     bom: {
         id: number;
@@ -40,9 +45,17 @@ type WorkOrderDetail = {
     };
 };
 
+type WarehouseOption = {
+    id: number;
+    code: string;
+    name: string;
+};
+
 type Props = {
     workOrder: WorkOrderDetail;
     statusLabels: Record<string, string>;
+    qcRejectReasons: Record<string, string>;
+    warehouses: WarehouseOption[];
 };
 
 const props = defineProps<Props>();
@@ -56,14 +69,47 @@ const statusColors: Record<string, string> = {
     draft:       'bg-gray-100 text-gray-600',
     released:    'bg-blue-100 text-blue-700',
     in_progress: 'bg-yellow-100 text-yellow-700',
+    qc:          'bg-orange-100 text-orange-700',
     completed:   'bg-green-100 text-green-700',
     cancelled:   'bg-red-100 text-red-500',
 };
 
 const isEditing = ref(false);
+const isRejectingQc = ref(false);
+
+const qcRejectForm = useForm({
+    reject_reason: '',
+    notes: '',
+});
+
+const passQc = () => {
+    if (!window.confirm(`Tandai ${props.workOrder.wo_number} lolos QC?`)) {
+        return;
+    }
+
+    useForm({}).post(`/work-orders/${props.workOrder.id}/qc/pass`, {
+        preserveScroll: true,
+    });
+};
+
+const openRejectQc = () => {
+    qcRejectForm.reset();
+    qcRejectForm.clearErrors();
+    isRejectingQc.value = true;
+};
+
+const submitRejectQc = () => {
+    qcRejectForm.post(`/work-orders/${props.workOrder.id}/qc/reject`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            isRejectingQc.value = false;
+        },
+    });
+};
 
 const editForm = useForm({
     status:         props.workOrder.status,
+    warehouse_id:   props.workOrder.warehouse.id,
     quantity:       props.workOrder.quantity,
     scheduled_date: props.workOrder.scheduled_date ?? '',
     notes:          props.workOrder.notes ?? '',
@@ -72,6 +118,7 @@ const editForm = useForm({
 const cancelEdit = () => {
     isEditing.value = false;
     editForm.status         = props.workOrder.status;
+    editForm.warehouse_id   = props.workOrder.warehouse.id;
     editForm.quantity       = props.workOrder.quantity;
     editForm.scheduled_date = props.workOrder.scheduled_date ?? '';
     editForm.notes          = props.workOrder.notes ?? '';
@@ -161,6 +208,10 @@ const deleteWo = () => {
                             <dd>{{ workOrder.purchase_order.po_number ?? '–' }}</dd>
                         </div>
                         <div>
+                            <dt class="text-xs text-muted-foreground">Warehouse Tujuan</dt>
+                            <dd>{{ workOrder.warehouse.code ? `${workOrder.warehouse.code} - ${workOrder.warehouse.name}` : '–' }}</dd>
+                        </div>
+                        <div>
                             <dt class="text-xs text-muted-foreground">Report Count</dt>
                             <dd>{{ workOrder.reports_count }}</dd>
                         </div>
@@ -169,6 +220,52 @@ const deleteWo = () => {
                             <dd class="whitespace-pre-wrap">{{ workOrder.notes ?? '–' }}</dd>
                         </div>
                     </dl>
+                </div>
+
+                <!-- QC panel -->
+                <div v-if="workOrder.status === 'qc'" class="rounded-lg border border-orange-200 bg-orange-50 p-4 dark:border-orange-900/50 dark:bg-orange-950/20">
+                    <h3 class="mb-1 text-sm font-semibold">Menunggu QC</h3>
+                    <p class="mb-4 text-xs text-muted-foreground">
+                        Barang jadi sudah selesai diproduksi. Tandai lolos atau tolak QC sebelum lanjut ke pengiriman. Keputusan QC tidak memerlukan approval BOD.
+                    </p>
+
+                    <template v-if="!isRejectingQc">
+                        <div class="flex gap-2">
+                            <Button @click="passQc">Lolos QC</Button>
+                            <Button variant="destructive" @click="openRejectQc">Tolak QC</Button>
+                        </div>
+                    </template>
+
+                    <form v-else class="space-y-3" @submit.prevent="submitRejectQc">
+                        <div class="grid gap-2">
+                            <Label for="qc-reject-reason">Alasan Reject</Label>
+                            <select
+                                id="qc-reject-reason"
+                                v-model="qcRejectForm.reject_reason"
+                                class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            >
+                                <option value="" disabled>Pilih alasan...</option>
+                                <option v-for="(label, key) in qcRejectReasons" :key="key" :value="key">{{ label }}</option>
+                            </select>
+                            <InputError :message="qcRejectForm.errors.reject_reason" />
+                        </div>
+
+                        <div class="grid gap-2">
+                            <Label for="qc-reject-notes">Catatan (opsional)</Label>
+                            <textarea
+                                id="qc-reject-notes"
+                                v-model="qcRejectForm.notes"
+                                rows="2"
+                                class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            />
+                            <InputError :message="qcRejectForm.errors.notes" />
+                        </div>
+
+                        <div class="flex justify-end gap-2">
+                            <Button type="button" variant="outline" @click="isRejectingQc = false">Batal</Button>
+                            <Button type="submit" variant="destructive" :disabled="qcRejectForm.processing">Tolak QC</Button>
+                        </div>
+                    </form>
                 </div>
 
                 <!-- BOM items -->
@@ -234,6 +331,21 @@ const deleteWo = () => {
                                 <option v-for="(label, key) in statusLabels" :key="key" :value="key">{{ label }}</option>
                             </select>
                             <InputError :message="editForm.errors.status" />
+                        </div>
+
+                        <div class="grid gap-2">
+                            <Label for="edit-warehouse">Warehouse Tujuan</Label>
+                            <select
+                                id="edit-warehouse"
+                                v-model="editForm.warehouse_id"
+                                class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            >
+                                <option :value="null">— pilih warehouse —</option>
+                                <option v-for="warehouse in warehouses" :key="warehouse.id" :value="warehouse.id">
+                                    {{ warehouse.code }} - {{ warehouse.name }}
+                                </option>
+                            </select>
+                            <InputError :message="editForm.errors.warehouse_id" />
                         </div>
 
                         <div class="grid gap-2">

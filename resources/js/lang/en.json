@@ -16,6 +16,7 @@
         "mo_list": "MO List",
         "report_mo": "Report MO",
         "log_mo": "Log MO",
+        "qc_history": "QC History",
         "lead_time": "Lead Time",
         "work_center": "Work Center",
         "sales": "Sales",
@@ -64,6 +65,7 @@
         "exchange_rates": "Exchange Rates",
         "general_setting": "General Setting",
         "payment_terms": "Payment Terms",
+        "qc_reject_reasons": "QC Reject Reasons",
         "role_access": "Role Access",
         "repository": "Repository",
         "documentation": "Documentation"

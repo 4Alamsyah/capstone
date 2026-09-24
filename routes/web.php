@@ -99,10 +99,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/work-orders/create', [WorkOrderController::class, 'create'])->middleware('permission:module.manufacturing.work_orders')->name('work-orders.create');
     Route::get('/work-orders/report', [WorkOrderController::class, 'reportIndex'])->middleware('permission:module.manufacturing.work_orders')->name('work-orders.report.index');
     Route::get('/work-orders/logs', [WorkOrderController::class, 'logs'])->middleware('permission:module.manufacturing.work_orders')->name('work-orders.logs');
+    Route::get('/work-orders/qc-history', [WorkOrderController::class, 'qcHistory'])->middleware('permission:module.manufacturing.work_orders')->name('work-orders.qc-history');
     Route::get('/work-orders/lead-time', [WorkOrderController::class, 'leadTimeTimeline'])->middleware('permission:module.manufacturing.work_orders')->name('work-orders.lead-time');
     Route::post('/work-orders', [WorkOrderController::class, 'store'])->middleware('permission:module.manufacturing.work_orders,full')->name('work-orders.store');
     Route::get('/work-orders/{workOrder}/report', [WorkOrderController::class, 'report'])->middleware('permission:module.manufacturing.work_orders')->name('work-orders.report.form');
     Route::post('/work-orders/{workOrder}/report', [WorkOrderController::class, 'submitReport'])->middleware('permission:module.manufacturing.work_orders,edit')->name('work-orders.report.store');
+    Route::post('/work-orders/{workOrder}/qc/pass', [WorkOrderController::class, 'qcPass'])->middleware('permission:module.manufacturing.work_orders,edit')->name('work-orders.qc.pass');
+    Route::post('/work-orders/{workOrder}/qc/reject', [WorkOrderController::class, 'qcReject'])->middleware('permission:module.manufacturing.work_orders,edit')->name('work-orders.qc.reject');
     Route::get('/work-orders/{workOrder}', [WorkOrderController::class, 'show'])->middleware('permission:module.manufacturing.work_orders')->name('work-orders.show');
     Route::put('/work-orders/{workOrder}', [WorkOrderController::class, 'update'])->middleware('permission:module.manufacturing.work_orders,edit')->name('work-orders.update');
     Route::delete('/work-orders/{workOrder}', [WorkOrderController::class, 'destroy'])->middleware('permission:module.manufacturing.work_orders,full')->name('work-orders.destroy');

@@ -52,8 +52,6 @@
         .logo-box {
             width: 64px;
             height: 64px;
-            border: 1px solid #aaa;
-            border-radius: 8px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -63,6 +61,17 @@
             position: absolute;
             left: 0;
             top: 0;
+        }
+
+        .logo-box img {
+            width: 64px;
+            height: 64px;
+            object-fit: contain;
+        }
+
+        .logo-box.placeholder {
+            border: 1px solid #aaa;
+            border-radius: 8px;
         }
 
         .company h2 {
@@ -300,7 +309,11 @@
     <div class="page">
         <div class="header">
             <div class="company">
-                <div class="logo-box">LOGO</div>
+                @if ($logoDataUri)
+                    <div class="logo-box"><img src="{{ $logoDataUri }}" alt="PT Denki Automa Indonesia"></div>
+                @else
+                    <div class="logo-box placeholder">LOGO</div>
+                @endif
                 <div>
                     <h2>PT.DENKI AUTOMA INDONESIA</h2>
                     <p>Office: Ruko GBM Blok A3 Jl. Buwek Raya, Tambun Selatan Bekasi 17510</p>

@@ -21,6 +21,7 @@ type RecentReport = {
     new_status: string;
     good_quantity: string;
     reject_quantity: string;
+    reject_reason: string | null;
     notes: string | null;
     reported_by: string | null;
     created_at: string;
@@ -33,6 +34,7 @@ type Props = {
         status: string;
         quantity: string;
         scheduled_date: string | null;
+        warehouse_id: number | null;
         bom: {
             id: number;
             name: string;
@@ -48,6 +50,7 @@ type Props = {
     reportedGoodQuantity: string;
     recentReports: RecentReport[];
     statusLabels: Record<string, string>;
+    rejectReasons: Record<string, string>;
 };
 
 const props = defineProps<Props>();
@@ -85,7 +88,8 @@ seedComponents(props.components, initialComponents);
 const form = useForm({
     good_quantity: formatQty(props.workOrder.quantity) || '0',
     reject_quantity: '0',
-    warehouse_id: props.workOrder.bom.part.default_warehouse_id ?? (null as number | null),
+    reject_reason: '',
+    warehouse_id: props.workOrder.warehouse_id ?? props.workOrder.bom.part.default_warehouse_id ?? (null as number | null),
     notes: '',
     components: initialComponents,
 });
@@ -120,6 +124,15 @@ watch(
     },
 );
 
+watch(
+    () => form.reject_quantity,
+    (value) => {
+        if (!(parseFloat(value) > 0)) {
+            form.reject_reason = '';
+        }
+    },
+);
+
 // Status is derived automatically from cumulative Good Quantity vs the planned
 // quantity, mirroring the backend's own calculation on submit.
 const previewStatus = computed(() => {
@@ -129,7 +142,7 @@ const previewStatus = computed(() => {
     const plannedQuantity = parseFloat(props.workOrder.quantity) || 0;
 
     if (plannedQuantity > 0 && totalGoodQuantity >= plannedQuantity) {
-        return 'completed';
+        return 'qc';
     }
 
     if (totalGoodQuantity > 0) {
@@ -194,6 +207,19 @@ const submit = () => {
                             <Label for="reject_quantity">Reject Quantity</Label>
                             <Input id="reject_quantity" v-model="form.reject_quantity" type="number" min="0" step="any" />
                             <InputError :message="form.errors.reject_quantity" />
+                        </div>
+
+                        <div v-if="parseFloat(form.reject_quantity) > 0" class="grid gap-2 sm:col-span-2">
+                            <Label for="reject_reason">Alasan Reject</Label>
+                            <select
+                                id="reject_reason"
+                                v-model="form.reject_reason"
+                                class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            >
+                                <option value="" disabled>Pilih alasan...</option>
+                                <option v-for="(label, key) in rejectReasons" :key="key" :value="key">{{ label }}</option>
+                            </select>
+                            <InputError :message="form.errors.reject_reason" />
                         </div>
 
                         <div class="grid gap-2 sm:col-span-2">
@@ -299,6 +325,7 @@ const submit = () => {
                                 </div>
                                 <div class="mt-2 text-xs text-muted-foreground">
                                     Good: {{ formatQty(report.good_quantity) }} | Reject: {{ formatQty(report.reject_quantity) }}
+                                    <span v-if="report.reject_reason">({{ rejectReasons[report.reject_reason] ?? report.reject_reason }})</span>
                                     <span v-if="report.reported_by">| By: {{ report.reported_by }}</span>
                                 </div>
                                 <div v-if="report.notes" class="mt-2 text-sm">{{ report.notes }}</div>

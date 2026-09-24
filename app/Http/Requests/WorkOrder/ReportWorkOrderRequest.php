@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\WorkOrder;
 
+use App\Models\WorkOrder;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ReportWorkOrderRequest extends FormRequest
 {
@@ -19,6 +21,12 @@ class ReportWorkOrderRequest extends FormRequest
         return [
             'good_quantity' => ['required', 'numeric', 'min:0'],
             'reject_quantity' => ['nullable', 'numeric', 'min:0'],
+            'reject_reason' => [
+                Rule::requiredIf(fn (): bool => (float) $this->input('reject_quantity', 0) > 0),
+                'nullable',
+                'string',
+                Rule::in(array_keys(WorkOrder::qcRejectReasons())),
+            ],
             'warehouse_id' => ['nullable', 'integer', 'exists:warehouses,id'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'components' => ['nullable', 'array'],

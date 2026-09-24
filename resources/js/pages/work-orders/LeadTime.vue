@@ -31,6 +31,8 @@ type LeadTimeWorkOrder = {
     created_at: string;
     ended_at: string;
     lead_time_hours: number;
+    target_hours: number | null;
+    lead_time_percentage: number | null;
     timeline: TimelineItem[];
 };
 
@@ -63,6 +65,7 @@ const statusColors: Record<string, string> = {
     draft: 'bg-gray-100 text-gray-600',
     released: 'bg-blue-100 text-blue-700',
     in_progress: 'bg-yellow-100 text-yellow-700',
+    qc: 'bg-orange-100 text-orange-700',
     completed: 'bg-green-100 text-green-700',
     cancelled: 'bg-red-100 text-red-500',
 };
@@ -118,6 +121,18 @@ const formatHours = (hours: number): string => {
     const remainingHours = Number((hours % 24).toFixed(2));
 
     return `${days} hari ${remainingHours} jam`;
+};
+
+const percentageTextColor = (pct: number): string => {
+    if (pct > 100) return 'text-red-600';
+    if (pct >= 80) return 'text-amber-600';
+    return 'text-emerald-600';
+};
+
+const percentageBarColor = (pct: number): string => {
+    if (pct > 100) return 'bg-red-500';
+    if (pct >= 80) return 'bg-amber-500';
+    return 'bg-emerald-500';
 };
 </script>
 
@@ -176,6 +191,25 @@ const formatHours = (hours: number): string => {
                                     {{ workOrder.status_label }}
                                 </div>
                                 <div class="text-xs text-muted-foreground">Lead Time: {{ formatHours(workOrder.lead_time_hours) }}</div>
+
+                                <div v-if="workOrder.lead_time_percentage !== null" class="pt-1">
+                                    <div class="flex items-center justify-between text-xs text-muted-foreground">
+                                        <span>Target: {{ formatHours(workOrder.target_hours!) }}</span>
+                                        <span class="font-semibold" :class="percentageTextColor(workOrder.lead_time_percentage)">
+                                            {{ workOrder.lead_time_percentage }}%
+                                        </span>
+                                    </div>
+                                    <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sidebar-border/30">
+                                        <div
+                                            class="h-1.5 rounded-full"
+                                            :class="percentageBarColor(workOrder.lead_time_percentage)"
+                                            :style="{ width: `${Math.min(100, workOrder.lead_time_percentage)}%` }"
+                                        />
+                                    </div>
+                                </div>
+                                <div v-else class="pt-1 text-xs italic text-muted-foreground">
+                                    Scheduled date belum diisi — target lead time tidak tersedia.
+                                </div>
                             </div>
 
                             <div class="space-y-4">
