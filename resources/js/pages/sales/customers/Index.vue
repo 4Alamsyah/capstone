@@ -12,6 +12,7 @@ import type { BreadcrumbItem } from '@/types';
 type CustomerItem = {
     id: number;
     name: string;
+    company_name: string | null;
     email: string | null;
     phone: string | null;
     address: string | null;
@@ -63,6 +64,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const form = useForm({
     name: '',
+    company_name: '',
     email: '',
     phone: '',
     address: '',
@@ -79,6 +81,7 @@ const editId = ref<number | null>(null);
 
 const editForm = useForm({
     name: '',
+    company_name: '',
     email: '',
     phone: '',
     address: '',
@@ -120,6 +123,7 @@ const clearSearch = () => {
 const startEdit = (customer: CustomerItem) => {
     editId.value = customer.id;
     editForm.name = customer.name;
+    editForm.company_name = customer.company_name ?? '';
     editForm.email = customer.email ?? '';
     editForm.phone = customer.phone ?? '';
     editForm.address = customer.address ?? '';
@@ -176,6 +180,12 @@ const deleteCustomer = (customer: CustomerItem) => {
                             <Label for="name">Customer Name</Label>
                             <Input id="name" v-model="form.name" placeholder="Nama customer" />
                             <InputError :message="form.errors.name" />
+                        </div>
+
+                        <div class="grid gap-2">
+                            <Label for="company_name">Company Name (PT)</Label>
+                            <Input id="company_name" v-model="form.company_name" placeholder="PT ABC Indonesia" />
+                            <InputError :message="form.errors.company_name" />
                         </div>
 
                         <div class="grid gap-2">
@@ -273,6 +283,12 @@ const deleteCustomer = (customer: CustomerItem) => {
                             </div>
 
                             <div class="grid gap-2">
+                                <Label for="edit-company-name">Company Name (PT)</Label>
+                                <Input id="edit-company-name" v-model="editForm.company_name" />
+                                <InputError :message="editForm.errors.company_name" />
+                            </div>
+
+                            <div class="grid gap-2">
                                 <Label for="edit-email">Email</Label>
                                 <Input id="edit-email" v-model="editForm.email" type="email" />
                                 <InputError :message="editForm.errors.email" />
@@ -356,7 +372,7 @@ const deleteCustomer = (customer: CustomerItem) => {
                                 <tr v-for="customer in customers" :key="customer.id" class="align-top">
                                     <td class="px-3 py-2 font-medium">
                                         {{ customer.name }}
-                                        <div class="text-xs text-muted-foreground">{{ customer.phone || '-' }}</div>
+                                        <div class="text-xs text-muted-foreground">{{ customer.company_name || '-' }}</div>
                                     </td>
                                     <td class="px-3 py-2">{{ customer.email || '-' }}</td>
                                     <td class="px-3 py-2">{{ customer.payment_terms || '-' }}</td>

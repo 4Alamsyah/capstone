@@ -15,6 +15,16 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { formatQty } from '@/lib/utils';
 import type { BreadcrumbItem } from '@/types';
 
+type OperationItem = {
+    bom_item_id: number;
+    work_center: string;
+    notes: string | null;
+    sort_order: number;
+    is_completed: boolean;
+    completed_at: string | null;
+    completed_by: string | null;
+};
+
 type RecentReport = {
     id: number;
     previous_status: string | null;
@@ -46,6 +56,7 @@ type Props = {
         };
     };
     components: ComponentRequirement[];
+    operations: OperationItem[];
     warehouses: WarehouseOption[];
     reportedGoodQuantity: string;
     recentReports: RecentReport[];
@@ -92,7 +103,21 @@ const form = useForm({
     warehouse_id: props.workOrder.warehouse_id ?? props.workOrder.bom.part.default_warehouse_id ?? (null as number | null),
     notes: '',
     components: initialComponents,
+    operations: [] as number[],
 });
+
+const pendingOperations = computed(() => props.operations.filter((operation) => !operation.is_completed));
+const completedOperations = computed(() => props.operations.filter((operation) => operation.is_completed));
+
+const toggleOperation = (bomItemId: number, checked: boolean) => {
+    if (checked) {
+        if (!form.operations.includes(bomItemId)) {
+            form.operations.push(bomItemId);
+        }
+    } else {
+        form.operations = form.operations.filter((id) => id !== bomItemId);
+    }
+};
 
 const formErrors = computed(() => form.errors as unknown as Partial<Record<string, string>>);
 
@@ -276,6 +301,51 @@ const submit = () => {
                                 :errors="formErrors"
                             />
                         </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div>
+                            <h4 class="text-sm font-semibold">Proses / Operations</h4>
+                            <p class="mt-1 text-xs text-muted-foreground">
+                                Centang proses yang sudah selesai dikerjakan. Urutan bebas, dan proses yang sudah ditandai selesai tidak bisa diubah lagi.
+                            </p>
+                        </div>
+
+                        <div v-if="props.operations.length === 0" class="rounded-md border border-dashed border-sidebar-border/70 px-4 py-6 text-sm text-muted-foreground">
+                            BOM ini tidak memiliki proses/operation.
+                        </div>
+
+                        <div v-else class="space-y-2">
+                            <label
+                                v-for="operation in pendingOperations"
+                                :key="operation.bom_item_id"
+                                class="flex items-start gap-3 rounded-md border border-sidebar-border/50 p-3 text-sm"
+                            >
+                                <input
+                                    type="checkbox"
+                                    class="mt-0.5"
+                                    :checked="form.operations.includes(operation.bom_item_id)"
+                                    @change="toggleOperation(operation.bom_item_id, ($event.target as HTMLInputElement).checked)"
+                                />
+                                <span>
+                                    <span class="font-medium">{{ operation.work_center }}</span>
+                                    <span v-if="operation.notes" class="block text-xs text-muted-foreground">{{ operation.notes }}</span>
+                                </span>
+                            </label>
+
+                            <div
+                                v-for="operation in completedOperations"
+                                :key="`done-${operation.bom_item_id}`"
+                                class="flex items-start gap-3 rounded-md border border-sidebar-border/40 bg-muted/30 p-3 text-sm text-muted-foreground"
+                            >
+                                <span class="mt-0.5">✓</span>
+                                <span>
+                                    <span class="font-medium line-through">{{ operation.work_center }}</span>
+                                    <span class="block text-xs">Selesai {{ operation.completed_at }}<span v-if="operation.completed_by"> oleh {{ operation.completed_by }}</span></span>
+                                </span>
+                            </div>
+                        </div>
+                        <InputError :message="form.errors.operations" />
                     </div>
 
                     <div class="flex justify-end gap-3">

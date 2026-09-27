@@ -52,6 +52,11 @@ class WorkOrder extends Model
         return $this->hasMany(WorkOrderReport::class)->latest();
     }
 
+    public function reportOperations(): HasMany
+    {
+        return $this->hasMany(WorkOrderReportOperation::class);
+    }
+
     public function logs(): HasMany
     {
         return $this->hasMany(WorkOrderLog::class)->latest();

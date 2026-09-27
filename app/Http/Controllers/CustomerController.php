@@ -23,6 +23,7 @@ class CustomerController extends Controller
                 $query->where(function ($innerQuery) use ($search): void {
                     $innerQuery
                         ->where('name', 'like', "%{$search}%")
+                        ->orWhere('company_name', 'like', "%{$search}%")
                         ->orWhere('email', 'like', "%{$search}%")
                         ->orWhere('phone', 'like', "%{$search}%")
                         ->orWhere('address', 'like', "%{$search}%")
@@ -39,6 +40,7 @@ class CustomerController extends Controller
             'customers' => collect($customers->items())->map(fn (Customer $customer): array => [
                 'id' => $customer->id,
                 'name' => $customer->name,
+                'company_name' => $customer->company_name,
                 'email' => $customer->email,
                 'phone' => $customer->phone,
                 'address' => $customer->address,

@@ -39,6 +39,11 @@ class WorkOrderReport extends Model
         return $this->hasMany(WorkOrderReportProduction::class);
     }
 
+    public function operations(): HasMany
+    {
+        return $this->hasMany(WorkOrderReportOperation::class);
+    }
+
     public function reporter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reported_by');

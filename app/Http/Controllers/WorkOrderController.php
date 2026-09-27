@@ -15,6 +15,7 @@ use App\Models\Warehouse;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLog;
 use App\Models\WorkOrderReport;
+use App\Models\WorkOrderReportOperation;
 use App\Models\WorkOrderReportProduction;
 use App\Support\NotificationDispatcher;
 use Illuminate\Http\RedirectResponse;
@@ -310,10 +311,31 @@ class WorkOrderController extends Controller
             'bom.items.componentPart.stocks.warehouse',
             'bom.items.workCenter',
             'reports.reporter',
+            'reportOperations.reporter',
         ]);
 
         $warehouses = Warehouse::query()->orderBy('code')->get(['id', 'code', 'name']);
         $componentRequirements = $this->buildComponentRequirements($workOrder->bom->items, (float) $workOrder->quantity, [], $warehouses);
+
+        $completedOperations = $workOrder->reportOperations->keyBy('bom_item_id');
+
+        $operations = $workOrder->bom->items
+            ->filter(fn (BomItem $item): bool => $item->line_type === 'operation')
+            ->values()
+            ->map(function (BomItem $item) use ($completedOperations): array {
+                $completed = $completedOperations->get($item->id);
+
+                return [
+                    'bom_item_id' => $item->id,
+                    'work_center' => $item->workCenter?->name ?? '-',
+                    'notes' => $item->notes,
+                    'sort_order' => $item->sort_order,
+                    'is_completed' => $completed !== null,
+                    'completed_at' => $completed?->created_at?->format('Y-m-d H:i'),
+                    'completed_by' => $completed?->reporter?->name,
+                ];
+            })
+            ->values();
 
         return Inertia::render('work-orders/ReportForm', [
             'workOrder' => [
@@ -334,6 +356,7 @@ class WorkOrderController extends Controller
                 ],
             ],
             'components' => $componentRequirements,
+            'operations' => $operations,
             'warehouses' => Warehouse::query()->orderBy('code')->get(['id', 'code', 'name']),
             'reportedGoodQuantity' => (string) $workOrder->reports->sum('good_quantity'),
             'recentReports' => $workOrder->reports->take(10)->map(fn (WorkOrderReport $report): array => [
@@ -359,7 +382,7 @@ class WorkOrderController extends Controller
     {
         $validated = $request->validated();
 
-        $workOrder->loadMissing('bom.items.componentPart');
+        $workOrder->loadMissing('bom.items.componentPart', 'bom.items.workCenter');
 
         $shortfalls = $this->findStockDrivenShortfalls(
             $workOrder->bom->items,
@@ -444,6 +467,14 @@ class WorkOrderController extends Controller
             $this->processComponentTree(
                 $workOrder->bom->items,
                 $validated['components'] ?? [],
+                $workOrder,
+                $report,
+                $request->user()?->id,
+            );
+
+            $this->processOperationCompletions(
+                $workOrder->bom->items,
+                $validated['operations'] ?? [],
                 $workOrder,
                 $report,
                 $request->user()?->id,
@@ -757,6 +788,55 @@ class WorkOrderController extends Controller
             'description' => $description,
             'metadata' => $metadata,
         ]);
+    }
+
+    /**
+     * Record process/operation steps marked complete in this report submission.
+     * Operations can be reported in any order; once completed, an operation is
+     * skipped on later submissions (enforced by a unique constraint too).
+     *
+     * @param  Collection<int, BomItem>  $bomItems
+     * @param  list<int>  $operationIds
+     */
+    private function processOperationCompletions(
+        Collection $bomItems,
+        array $operationIds,
+        WorkOrder $workOrder,
+        WorkOrderReport $report,
+        ?int $userId,
+    ): void {
+        if ($operationIds === []) {
+            return;
+        }
+
+        $alreadyCompleted = $workOrder->reportOperations()->pluck('bom_item_id')->all();
+
+        $operations = $bomItems
+            ->filter(fn (BomItem $item): bool => $item->line_type === 'operation')
+            ->whereIn('id', $operationIds)
+            ->whereNotIn('id', $alreadyCompleted);
+
+        foreach ($operations as $bomItem) {
+            WorkOrderReportOperation::create([
+                'work_order_report_id' => $report->id,
+                'work_order_id' => $workOrder->id,
+                'bom_item_id' => $bomItem->id,
+                'work_center_id' => $bomItem->work_center_id,
+                'reported_by' => $userId,
+            ]);
+
+            $this->logWorkOrder(
+                $workOrder,
+                'operation_completed',
+                'Proses selesai: '.($bomItem->workCenter?->name ?? 'Operation'),
+                $bomItem->notes,
+                [
+                    'bom_item_id' => $bomItem->id,
+                    'work_center_id' => $bomItem->work_center_id,
+                ],
+                $userId,
+            );
+        }
     }
 
     /**

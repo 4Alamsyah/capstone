@@ -34,6 +34,8 @@ class ReportWorkOrderRequest extends FormRequest
             'components.*.quantity' => ['nullable', 'integer', 'min:0'],
             'components.*.good_quantity' => ['nullable', 'integer', 'min:0'],
             'components.*.reject_quantity' => ['nullable', 'integer', 'min:0'],
+            'operations' => ['nullable', 'array'],
+            'operations.*' => ['integer', 'distinct', 'exists:bom_items,id'],
         ];
     }
 }
