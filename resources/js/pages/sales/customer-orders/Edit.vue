@@ -50,6 +50,7 @@ type OrderData = {
     project_code: string | null;
     delivery_type: string | null;
     po_number: string | null;
+    po_date: string | null;
     currency_code: string;
     notes: string | null;
     lines: OrderLine[];
@@ -80,6 +81,7 @@ const form = useForm({
     payment_terms: props.order.payment_terms ?? '',
     delivery_type: (props.order.delivery_type ?? 'equipment') as 'equipment' | 'material',
     po_number: props.order.po_number ?? '',
+    po_date: props.order.po_date ?? '',
     currency_code: props.order.currency_code ?? '',
     notes: props.order.notes ?? '',
     lines: props.order.lines.length
@@ -278,6 +280,12 @@ const submit = () => {
                             <Label for="po_number">PO Number</Label>
                             <Input id="po_number" v-model="form.po_number" maxlength="100" />
                             <InputError :message="form.errors.po_number" />
+                        </div>
+
+                        <div class="grid gap-2">
+                            <Label for="po_date">Tanggal Terima PO</Label>
+                            <Input id="po_date" v-model="form.po_date" type="date" />
+                            <InputError :message="form.errors.po_date" />
                         </div>
 
                         <div class="grid gap-2 md:col-span-2">

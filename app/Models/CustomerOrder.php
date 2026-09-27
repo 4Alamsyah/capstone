@@ -36,6 +36,7 @@ class CustomerOrder extends Model
         'project_code',
         'delivery_type',
         'po_number',
+        'po_date',
         'currency_code',
         'subtotal',
         'needs_mo_suggestion',
@@ -48,6 +49,7 @@ class CustomerOrder extends Model
     protected $casts = [
         'order_date' => 'date',
         'delivery_date' => 'date',
+        'po_date' => 'date',
         'subtotal' => 'decimal:2',
         'needs_mo_suggestion' => 'boolean',
     ];

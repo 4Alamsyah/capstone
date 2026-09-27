@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { computed, reactive } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-vue-next';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,8 @@ type OrderItem = {
     status: number;
     order_date: string | null;
     delivery_date: string | null;
+    po_number: string | null;
+    po_date: string | null;
     currency_code: string;
     subtotal: string;
     needs_mo_suggestion: boolean;
@@ -189,6 +191,8 @@ const paginationText = computed(() => {
     return `Showing ${props.pagination.from}-${props.pagination.to} of ${props.pagination.total} customer orders`;
 });
 
+const showAnalysis = ref(false);
+
 const expandedOrderIds = reactive<Set<number>>(new Set());
 
 const toggleOrderItems = (order: OrderItem) => {
@@ -253,48 +257,60 @@ const orderTotalPrice = (order: OrderItem): number => {
                     <Button v-if="searchForm.search || searchForm.status || searchForm.delivery_from || searchForm.delivery_to" variant="ghost" @click="clearSearch">Clear</Button>
                 </div>
 
-                <div class="mb-5 grid gap-3 md:grid-cols-3">
-                    <div class="rounded-md border border-sidebar-border/70 p-3">
-                        <div class="text-xs text-muted-foreground">Upcoming Delivery Dates</div>
-                        <div class="mt-1 text-2xl font-semibold">{{ planning.length }}</div>
-                    </div>
-                    <div class="rounded-md border border-sidebar-border/70 p-3">
-                        <div class="text-xs text-muted-foreground">Orders Need MO</div>
-                        <div class="mt-1 text-2xl font-semibold">
-                            {{ planning.reduce((sum, row) => sum + row.needs_mo_count, 0) }}
-                        </div>
-                    </div>
-                    <div class="rounded-md border border-sidebar-border/70 p-3">
-                        <div class="text-xs text-muted-foreground">Delayed Orders</div>
-                        <div class="mt-1 text-2xl font-semibold text-red-600">
-                            {{ planning.reduce((sum, row) => sum + row.delayed_count, 0) }}
-                        </div>
-                    </div>
-                </div>
+                <button
+                    type="button"
+                    class="mb-3 flex w-full items-center gap-2 rounded-md border border-sidebar-border/70 px-3 py-2 text-left text-sm font-medium hover:bg-sidebar-accent/40"
+                    @click="showAnalysis = !showAnalysis"
+                >
+                    <ChevronDown v-if="showAnalysis" class="size-4" />
+                    <ChevronRight v-else class="size-4" />
+                    Analisis Planning Pengiriman
+                </button>
 
-                <div class="mb-4 overflow-x-auto rounded-md border border-sidebar-border/60">
-                    <table class="w-full text-sm">
-                        <thead class="bg-sidebar-accent/40 text-left text-xs text-muted-foreground">
-                            <tr>
-                                <th class="px-3 py-2">Delivery Date</th>
-                                <th class="px-3 py-2">Orders</th>
-                                <th class="px-3 py-2">Need MO</th>
-                                <th class="px-3 py-2">Delayed</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="row in planning" :key="row.delivery_date" class="border-t border-sidebar-border/50">
-                                <td class="px-3 py-2">{{ row.delivery_date }}</td>
-                                <td class="px-3 py-2">{{ row.orders_count }}</td>
-                                <td class="px-3 py-2">{{ row.needs_mo_count }}</td>
-                                <td class="px-3 py-2">{{ row.delayed_count }}</td>
-                            </tr>
-                            <tr v-if="!planning.length" class="border-t border-sidebar-border/50">
-                                <td colspan="4" class="px-3 py-4 text-center text-muted-foreground">No planning data for current filter.</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                <template v-if="showAnalysis">
+                    <div class="mb-5 grid gap-3 md:grid-cols-3">
+                        <div class="rounded-md border border-sidebar-border/70 p-3">
+                            <div class="text-xs text-muted-foreground">Upcoming Delivery Dates</div>
+                            <div class="mt-1 text-2xl font-semibold">{{ planning.length }}</div>
+                        </div>
+                        <div class="rounded-md border border-sidebar-border/70 p-3">
+                            <div class="text-xs text-muted-foreground">Orders Need MO</div>
+                            <div class="mt-1 text-2xl font-semibold">
+                                {{ planning.reduce((sum, row) => sum + row.needs_mo_count, 0) }}
+                            </div>
+                        </div>
+                        <div class="rounded-md border border-sidebar-border/70 p-3">
+                            <div class="text-xs text-muted-foreground">Delayed Orders</div>
+                            <div class="mt-1 text-2xl font-semibold text-red-600">
+                                {{ planning.reduce((sum, row) => sum + row.delayed_count, 0) }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4 overflow-x-auto rounded-md border border-sidebar-border/60">
+                        <table class="w-full text-sm">
+                            <thead class="bg-sidebar-accent/40 text-left text-xs text-muted-foreground">
+                                <tr>
+                                    <th class="px-3 py-2">Delivery Date</th>
+                                    <th class="px-3 py-2">Orders</th>
+                                    <th class="px-3 py-2">Need MO</th>
+                                    <th class="px-3 py-2">Delayed</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="row in planning" :key="row.delivery_date" class="border-t border-sidebar-border/50">
+                                    <td class="px-3 py-2">{{ row.delivery_date }}</td>
+                                    <td class="px-3 py-2">{{ row.orders_count }}</td>
+                                    <td class="px-3 py-2">{{ row.needs_mo_count }}</td>
+                                    <td class="px-3 py-2">{{ row.delayed_count }}</td>
+                                </tr>
+                                <tr v-if="!planning.length" class="border-t border-sidebar-border/50">
+                                    <td colspan="4" class="px-3 py-4 text-center text-muted-foreground">No planning data for current filter.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </template>
 
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">
@@ -305,6 +321,7 @@ const orderTotalPrice = (order: OrderItem): number => {
                                 <th class="py-2 pr-3">Customer</th>
                                 <th class="py-2 pr-3">Order Date</th>
                                 <th class="py-2 pr-3">Delivery Date</th>
+                                <th class="py-2 pr-3">Terima Tanggal PO</th>
                                 <th class="py-2 pr-3">Subtotal</th>
                                 <th class="py-2 pr-3">Status</th>
                                 <th class="py-2 pr-3">Availability</th>
@@ -313,7 +330,7 @@ const orderTotalPrice = (order: OrderItem): number => {
                         </thead>
                         <tbody>
                             <tr v-if="orders.length === 0">
-                                <td colspan="9" class="py-8 text-center text-muted-foreground">No customer orders found.</td>
+                                <td colspan="10" class="py-8 text-center text-muted-foreground">No customer orders found.</td>
                             </tr>
                             <template v-for="order in orders" :key="order.id">
                                 <tr class="border-b border-sidebar-border/40 align-top last:border-0">
@@ -333,6 +350,7 @@ const orderTotalPrice = (order: OrderItem): number => {
                                     <td class="py-2 pr-3">{{ order.customer.name ?? '-' }}</td>
                                     <td class="py-2 pr-3">{{ order.order_date ?? '-' }}</td>
                                     <td class="py-2 pr-3">{{ order.delivery_date ?? '-' }}</td>
+                                    <td class="py-2 pr-3">{{ order.po_date ?? '-' }}</td>
                                     <td class="py-2 pr-3">{{ Number(order.subtotal).toLocaleString() }} {{ order.currency_code }}</td>
                                     <td class="py-2 pr-3">
                                         <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium" :class="statusColors[order.status]">
@@ -390,7 +408,7 @@ const orderTotalPrice = (order: OrderItem): number => {
                                     </td>
                                 </tr>
                                 <tr v-if="expandedOrderIds.has(order.id)" class="border-b border-sidebar-border/40 bg-sidebar-accent/20">
-                                    <td colspan="9" class="px-3 py-3">
+                                    <td colspan="10" class="px-3 py-3">
                                         <div class="overflow-x-auto rounded-md border border-sidebar-border/60 bg-background">
                                             <table class="w-full text-xs">
                                                 <thead class="bg-sidebar-accent/40 text-left text-muted-foreground">

@@ -19,5 +19,11 @@ class DatabaseSeeder extends Seeder
             'name' => 'Test User',
             'email' => 'test@example.com',
         ]);
+
+        $this->call([
+            WorkCenterSeeder::class,
+            PanelPartSeeder::class,
+            PanelBomSeeder::class,
+        ]);
     }
 }

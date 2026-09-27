@@ -43,6 +43,15 @@ class Bom extends Model
         return $this->hasMany(BomItem::class)->orderBy('sort_order');
     }
 
+    /**
+     * Top-level material lines only (line_type = part, no parent). Each one may
+     * carry its own nested operations - operations can't stand alone in a BOM.
+     */
+    public function materialItems(): HasMany
+    {
+        return $this->items()->whereNull('parent_bom_item_id');
+    }
+
     public function workOrders(): HasMany
     {
         return $this->hasMany(WorkOrder::class);

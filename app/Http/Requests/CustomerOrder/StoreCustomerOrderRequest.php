@@ -25,6 +25,7 @@ class StoreCustomerOrderRequest extends FormRequest
             'payment_terms' => ['nullable', 'string', 'max:100'],
             'delivery_type' => ['nullable', 'string', 'in:equipment,material'],
             'po_number' => ['nullable', 'string', 'max:100'],
+            'po_date' => ['nullable', 'date'],
             'currency_code' => ['nullable', 'string', 'size:3', Rule::exists('currencies', 'code')],
             'notes' => ['nullable', 'string', 'max:1000'],
             'lines' => ['required', 'array', 'min:1'],

@@ -309,33 +309,49 @@ class WorkOrderController extends Controller
         $workOrder->load([
             'bom.part',
             'bom.items.componentPart.stocks.warehouse',
-            'bom.items.workCenter',
+            'bom.items.operations.workCenter',
             'reports.reporter',
             'reportOperations.reporter',
         ]);
 
         $warehouses = Warehouse::query()->orderBy('code')->get(['id', 'code', 'name']);
-        $componentRequirements = $this->buildComponentRequirements($workOrder->bom->items, (float) $workOrder->quantity, [], $warehouses);
-
         $completedOperations = $workOrder->reportOperations->keyBy('bom_item_id');
 
-        $operations = $workOrder->bom->items
-            ->filter(fn (BomItem $item): bool => $item->line_type === 'operation')
-            ->values()
-            ->map(function (BomItem $item) use ($completedOperations): array {
-                $completed = $completedOperations->get($item->id);
+        // Each node's reports are independent of every other node's (a material's
+        // consumption/operations don't feed into another material's numbers), so
+        // any node with a report of its own can undo it - not just whichever
+        // report happens to be the work order's single most recent one overall.
+        // Root reports are the exception: they're cumulative against each other
+        // (Good Quantity vs planned Qty), so undoLastReport() always targets the
+        // *latest* root report specifically when undoing the root.
+        $reportedBomItemIds = $workOrder->reports->pluck('bom_item_id');
+        $hasRootReport = $reportedBomItemIds->contains(null, true);
 
-                return [
-                    'bom_item_id' => $item->id,
-                    'work_center' => $item->workCenter?->name ?? '-',
-                    'notes' => $item->notes,
-                    'sort_order' => $item->sort_order,
-                    'is_completed' => $completed !== null,
-                    'completed_at' => $completed?->created_at?->format('Y-m-d H:i'),
-                    'completed_by' => $completed?->reporter?->name,
-                ];
-            })
-            ->values();
+        $componentTree = $this->buildComponentRequirements(
+            $workOrder->bom->items,
+            (float) $workOrder->quantity,
+            [],
+            $warehouses,
+            $completedOperations,
+            $reportedBomItemIds,
+        );
+
+        // The root of the hierarchy is the finished part this MO produces. It has
+        // no operations of its own (only material lines do) - its "process" is
+        // reporting Good/Reject Quantity once every descendant material's own
+        // operations are done.
+        $tree = [
+            'bom_item_id' => null,
+            'part_id' => $workOrder->bom->part_id,
+            'part_number' => $workOrder->bom->part->part_number,
+            'part_name' => $workOrder->bom->part->name,
+            'is_root' => true,
+            'is_sub_assembly' => false,
+            'operations' => [],
+            'status' => null,
+            'can_undo' => $hasRootReport,
+            'children' => $componentTree,
+        ];
 
         return Inertia::render('work-orders/ReportForm', [
             'workOrder' => [
@@ -355,8 +371,7 @@ class WorkOrderController extends Controller
                     ],
                 ],
             ],
-            'components' => $componentRequirements,
-            'operations' => $operations,
+            'tree' => $tree,
             'warehouses' => Warehouse::query()->orderBy('code')->get(['id', 'code', 'name']),
             'reportedGoodQuantity' => (string) $workOrder->reports->sum('good_quantity'),
             'recentReports' => $workOrder->reports->take(10)->map(fn (WorkOrderReport $report): array => [
@@ -414,6 +429,7 @@ class WorkOrderController extends Controller
 
             $report = WorkOrderReport::create([
                 'work_order_id' => $workOrder->id,
+                'bom_item_id' => $validated['bom_item_id'] ?? null,
                 'reported_by' => $request->user()?->id,
                 'previous_status' => $previousStatus,
                 'new_status' => $newStatus,
@@ -503,6 +519,80 @@ class WorkOrderController extends Controller
                     'new_status' => $report->new_status,
                     'reject_reason' => $report->reject_reason,
                 ],
+                $request->user()?->id,
+            );
+        });
+
+        return to_route('work-orders.report.form', $workOrder->id);
+    }
+
+    /**
+     * Undo the most recent report submitted for one node (a material,
+     * sub-assembly, or the root/FG report itself - null bom_item_id) of this
+     * work order: reverses every stock movement it caused, unlocks any
+     * operations it completed, deletes the report itself, and restores the
+     * work order's previous status.
+     *
+     * A node's reports never affect another node's numbers, so any node can
+     * always undo its own latest report regardless of what else happened on
+     * other nodes since. The one exception is the root: its Good/Reject
+     * Quantity reports accumulate against each other (vs planned Qty), so only
+     * the *latest root report specifically* is ever targeted when undoing the
+     * root - never an earlier one, which would leave later root reports'
+     * status transitions wrong.
+     */
+    public function undoLastReport(Request $request, WorkOrder $workOrder): RedirectResponse
+    {
+        $bomItemId = $request->filled('bom_item_id') ? (int) $request->input('bom_item_id') : null;
+
+        $report = $workOrder->reports()
+            ->when($bomItemId !== null, fn ($query) => $query->where('bom_item_id', $bomItemId))
+            ->when($bomItemId === null, fn ($query) => $query->whereNull('bom_item_id'))
+            ->latest()
+            ->first();
+
+        if (! $report) {
+            throw ValidationException::withMessages([
+                'report' => 'Belum ada report untuk di-undo.',
+            ]);
+        }
+
+        DB::transaction(function () use ($request, $workOrder, $report): void {
+            $movements = StockMovement::where('work_order_report_id', $report->id)->get();
+
+            foreach ($movements as $movement) {
+                if ($movement->warehouse_id === null) {
+                    continue;
+                }
+
+                $stock = Stock::query()
+                    ->where('part_id', $movement->part_id)
+                    ->where('warehouse_id', $movement->warehouse_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                $stock?->decrement('quantity', $movement->quantity_change);
+            }
+
+            $movements->each->delete();
+
+            $previousStatus = $report->previous_status;
+            $reportId = $report->id;
+
+            // Cascades to work_order_report_operations (unlocks their checkboxes)
+            // and work_order_report_productions.
+            $report->delete();
+
+            if ($previousStatus !== null) {
+                $workOrder->update(['status' => $previousStatus]);
+            }
+
+            $this->logWorkOrder(
+                $workOrder,
+                'report_undone',
+                'Report di-undo',
+                sprintf('Report #%d dibatalkan, status dikembalikan ke %s.', $reportId, WorkOrder::statusLabels()[$previousStatus] ?? $previousStatus),
+                ['report_id' => $reportId, 'restored_status' => $previousStatus],
                 $request->user()?->id,
             );
         });
@@ -658,17 +748,34 @@ class WorkOrderController extends Controller
      */
     public function logs(Request $request): Response
     {
-        $search = trim((string) $request->string('search'));
+        $dateFrom = trim((string) $request->string('date_from'));
+        $dateTo = trim((string) $request->string('date_to'));
+        $woNumber = trim((string) $request->string('wo_number'));
+        $part = trim((string) $request->string('part'));
+        $title = trim((string) $request->string('title'));
+        $description = trim((string) $request->string('description'));
+        $userName = trim((string) $request->string('user'));
 
         $logs = WorkOrderLog::query()
             ->with(['workOrder.bom.part', 'user'])
-            ->when($search !== '', function ($query) use ($search): void {
-                $query->where(function ($inner) use ($search): void {
-                    $inner->where('title', 'like', "%{$search}%")
-                        ->orWhere('description', 'like', "%{$search}%")
-                        ->orWhereHas('workOrder', function ($workOrderQuery) use ($search): void {
-                            $workOrderQuery->where('wo_number', 'like', "%{$search}%");
-                        });
+            ->when($dateFrom !== '', fn ($query) => $query->whereDate('created_at', '>=', $dateFrom))
+            ->when($dateTo !== '', fn ($query) => $query->whereDate('created_at', '<=', $dateTo))
+            ->when($woNumber !== '', function ($query) use ($woNumber): void {
+                $query->whereHas('workOrder', function ($workOrderQuery) use ($woNumber): void {
+                    $workOrderQuery->where('wo_number', 'like', "%{$woNumber}%");
+                });
+            })
+            ->when($part !== '', function ($query) use ($part): void {
+                $query->whereHas('workOrder.bom.part', function ($partQuery) use ($part): void {
+                    $partQuery->where('part_number', 'like', "%{$part}%")
+                        ->orWhere('name', 'like', "%{$part}%");
+                });
+            })
+            ->when($title !== '', fn ($query) => $query->where('title', 'like', "%{$title}%"))
+            ->when($description !== '', fn ($query) => $query->where('description', 'like', "%{$description}%"))
+            ->when($userName !== '', function ($query) use ($userName): void {
+                $query->whereHas('user', function ($userQuery) use ($userName): void {
+                    $userQuery->where('name', 'like', "%{$userName}%");
                 });
             })
             ->latest()
@@ -691,7 +798,13 @@ class WorkOrderController extends Controller
                 ],
             ])->values(),
             'filters' => [
-                'search' => $search,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+                'wo_number' => $woNumber,
+                'part' => $part,
+                'title' => $title,
+                'description' => $description,
+                'user' => $userName,
             ],
             'pagination' => [
                 'current_page' => $logs->currentPage(),
@@ -1175,23 +1288,46 @@ class WorkOrderController extends Controller
      * @param  list<int>  $visited
      * @return list<array<string, mixed>>
      */
-    private function buildComponentRequirements(Collection $bomItems, float $parentQuantity, array $visited = [], ?Collection $warehouses = null): array
+    private function buildComponentRequirements(Collection $bomItems, float $parentQuantity, array $visited = [], ?Collection $warehouses = null, ?Collection $completedOperations = null, ?Collection $reportedBomItemIds = null): array
     {
         $warehouses ??= Warehouse::query()->orderBy('code')->get(['id', 'code', 'name']);
+        $completedOperations ??= collect();
+        $reportedBomItemIds ??= collect();
 
         return $bomItems
             ->filter(fn (BomItem $item): bool => $item->line_type === 'part' && $item->componentPart !== null)
-            ->map(function (BomItem $item) use ($parentQuantity, $visited, $warehouses): array {
+            ->map(function (BomItem $item) use ($parentQuantity, $visited, $warehouses, $completedOperations, $reportedBomItemIds): array {
                 $part = $item->componentPart;
                 $recommendedQuantity = (int) max(0, round($parentQuantity * (float) $item->quantity));
                 $subBom = in_array($part->id, $visited, true) ? null : $part->activeBom();
                 $isOrderOriented = $subBom !== null && $subBom->planning_strategy === Bom::PLANNING_STRATEGY_ORDER_ORIENTED;
 
                 if ($isOrderOriented) {
-                    $subBom->load(['items.componentPart.stocks.warehouse', 'items.workCenter']);
+                    $subBom->load(['items.componentPart.stocks.warehouse', 'items.operations.workCenter']);
                 }
 
                 $stocksByWarehouse = $part->stocks->keyBy('warehouse_id');
+
+                $operations = $item->operations->map(function (BomItem $op) use ($completedOperations): array {
+                    $completed = $completedOperations->get($op->id);
+
+                    return [
+                        'bom_item_id' => $op->id,
+                        'work_center' => $op->workCenter?->name ?? '-',
+                        'notes' => $op->notes,
+                        'is_completed' => $completed !== null,
+                        'completed_at' => $completed?->created_at?->format('Y-m-d H:i'),
+                        'completed_by' => $completed?->reporter?->name,
+                    ];
+                })->values();
+
+                $completedCount = $operations->where('is_completed', true)->count();
+                $status = match (true) {
+                    $operations->isEmpty() => 'pending',
+                    $completedCount === $operations->count() => 'done',
+                    $completedCount > 0 => 'partial',
+                    default => 'pending',
+                };
 
                 $node = [
                     'bom_item_id' => $item->id,
@@ -1215,8 +1351,11 @@ class WorkOrderController extends Controller
                             'quantity' => (int) ($stocksByWarehouse->get($warehouse->id)?->quantity ?? 0),
                         ])
                         ->values(),
+                    'operations' => $operations,
+                    'status' => $status,
+                    'can_undo' => $reportedBomItemIds->contains($item->id),
                     'children' => $isOrderOriented
-                        ? $this->buildComponentRequirements($subBom->items, $recommendedQuantity, [...$visited, $part->id], $warehouses)
+                        ? $this->buildComponentRequirements($subBom->items, $recommendedQuantity, [...$visited, $part->id], $warehouses, $completedOperations, $reportedBomItemIds)
                         : [],
                 ];
 

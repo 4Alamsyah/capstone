@@ -10,6 +10,7 @@ class WorkOrderReport extends Model
 {
     protected $fillable = [
         'work_order_id',
+        'bom_item_id',
         'reported_by',
         'previous_status',
         'new_status',
@@ -27,6 +28,11 @@ class WorkOrderReport extends Model
     public function workOrder(): BelongsTo
     {
         return $this->belongsTo(WorkOrder::class);
+    }
+
+    public function bomItem(): BelongsTo
+    {
+        return $this->belongsTo(BomItem::class);
     }
 
     public function stockMovements(): HasMany

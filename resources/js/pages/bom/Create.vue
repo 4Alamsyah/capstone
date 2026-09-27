@@ -51,13 +51,17 @@ const partGroups = computed(() => [
     { label: 'Lainnya', parts: props.parts.filter((part) => part.category !== 'manufacture' && part.category !== 'purchase') },
 ]);
 
-type LineItem = {
-    line_type: 'part' | 'operation';
-    component_part_id: number | null;
+type OperationLine = {
     work_center_id: number | null;
+    notes: string;
+};
+
+type LineItem = {
+    component_part_id: number | null;
     uom_id: number | null;
     quantity: string;
     notes: string;
+    operations: OperationLine[];
 };
 
 const form = useForm({
@@ -69,15 +73,24 @@ const form = useForm({
     items: [] as LineItem[],
 });
 
-const addItem = (type: 'part' | 'operation') => {
+// Every top-level line is a material. Operations can't stand alone - they're
+// always added underneath the material they belong to (see addOperation).
+const addItem = () => {
     form.items.push({
-        line_type: type,
         component_part_id: null,
-        work_center_id: null,
         uom_id: null,
-        quantity: type === 'part' ? '1' : '',
+        quantity: '1',
         notes: '',
+        operations: [],
     });
+};
+
+const addOperation = (itemIndex: number) => {
+    form.items[itemIndex].operations.push({ work_center_id: null, notes: '' });
+};
+
+const removeOperation = (itemIndex: number, opIndex: number) => {
+    form.items[itemIndex].operations.splice(opIndex, 1);
 };
 
 // When a component part is picked on a material line, default its UOM from
@@ -122,8 +135,8 @@ const fetchBomTree = async (index: number, partId: number | null) => {
     }
 };
 
-const totalPartItems = computed(() => form.items.filter((i) => i.line_type === 'part').length);
-const totalOperationItems = computed(() => form.items.filter((i) => i.line_type === 'operation').length);
+const totalPartItems = computed(() => form.items.length);
+const totalOperationItems = computed(() => form.items.reduce((sum, item) => sum + item.operations.length, 0));
 
 const submit = () => {
     form.post('/bom', {
@@ -213,18 +226,18 @@ const submit = () => {
                         <h3 class="text-sm font-semibold">
                             Line Items
                             <span class="ml-2 text-xs font-normal text-muted-foreground">
-                                {{ totalPartItems }} part{{ totalPartItems !== 1 ? 's' : '' }},
+                                {{ totalPartItems }} material{{ totalPartItems !== 1 ? 's' : '' }},
                                 {{ totalOperationItems }} operation{{ totalOperationItems !== 1 ? 's' : '' }}
                             </span>
                         </h3>
-                        <div class="flex gap-2">
-                            <Button type="button" size="sm" variant="outline" @click="addItem('part')">+ Part</Button>
-                            <Button type="button" size="sm" variant="outline" @click="addItem('operation')">+ Operation</Button>
-                        </div>
+                        <Button type="button" size="sm" variant="outline" @click="addItem">+ Material</Button>
                     </div>
+                    <p class="mb-4 text-xs text-muted-foreground">
+                        Operation tidak bisa berdiri sendiri - setiap operation ditambahkan di bawah material yang bersangkutan.
+                    </p>
 
                     <div v-if="form.items.length === 0" class="py-6 text-center text-sm text-muted-foreground">
-                        Belum ada item. Klik "+ Part" atau "+ Operation" untuk menambah.
+                        Belum ada material. Klik "+ Material" untuk menambah.
                     </div>
 
                     <div v-else class="space-y-3">
@@ -236,19 +249,13 @@ const submit = () => {
                             <div class="grid items-start gap-3 sm:grid-cols-[auto_1fr_190px_1fr_auto]">
                                 <!-- Type badge -->
                                 <div class="flex items-center pt-1">
-                                    <span
-                                        class="inline-flex rounded px-2 py-0.5 text-xs font-semibold"
-                                        :class="item.line_type === 'part' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'"
-                                    >
-                                        {{ item.line_type === 'part' ? 'Part' : 'Operation' }}
-                                    </span>
+                                    <span class="inline-flex rounded px-2 py-0.5 text-xs font-semibold bg-blue-100 text-blue-700">Material</span>
                                 </div>
 
                                 <!-- Component select -->
                                 <div class="grid gap-1">
-                                    <Label class="text-xs">{{ item.line_type === 'part' ? 'Component Part' : 'Work Center' }}</Label>
+                                    <Label class="text-xs">Component Part</Label>
                                     <select
-                                        v-if="item.line_type === 'part'"
                                         v-model="item.component_part_id"
                                         class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                         @change="fetchBomTree(idx, item.component_part_id); onComponentPartSelected(item, item.component_part_id)"
@@ -262,20 +269,10 @@ const submit = () => {
                                             </optgroup>
                                         </template>
                                     </select>
-                                    <select
-                                        v-else
-                                        v-model="item.work_center_id"
-                                        class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                    >
-                                        <option :value="null">— pilih work center —</option>
-                                        <option v-for="wc in workCenters" :key="wc.id" :value="wc.id">
-                                            {{ wc.name }}
-                                        </option>
-                                    </select>
                                 </div>
 
-                                <!-- Quantity + UOM (material lines only; operations don't consume/produce a quantity) -->
-                                <div v-if="item.line_type === 'part'" class="grid gap-1">
+                                <!-- Quantity + UOM -->
+                                <div class="grid gap-1">
                                     <Label class="text-xs">Qty / UOM</Label>
                                     <div class="flex gap-1">
                                         <Input v-model="item.quantity" type="number" min="0.0001" step="any" placeholder="1" class="w-20" />
@@ -288,7 +285,6 @@ const submit = () => {
                                         </select>
                                     </div>
                                 </div>
-                                <div v-else />
 
                                 <!-- Notes -->
                                 <div class="grid gap-1">
@@ -307,6 +303,62 @@ const submit = () => {
                             <!-- Sub-assembly hierarchy preview -->
                             <div v-if="bomTreeLoading[idx]" class="mt-2 text-xs text-muted-foreground">Memuat hirarki BOM…</div>
                             <BomHierarchy v-else-if="bomTrees[idx]" :tree="bomTrees[idx]!" class="mt-2" />
+
+                            <!-- Operations nested under this material -->
+                            <div class="mt-3 border-t border-sidebar-border/50 pt-3 pl-4">
+                                <div class="mb-2 flex items-center justify-between gap-2">
+                                    <span class="text-xs font-medium text-muted-foreground">
+                                        Operations ({{ item.operations.length }})
+                                    </span>
+                                    <Button type="button" size="sm" variant="outline" @click="addOperation(idx)">+ Operation</Button>
+                                </div>
+
+                                <div v-if="item.operations.length === 0" class="text-xs font-medium text-destructive">
+                                    ⚠ Material ini belum punya operation - wajib minimal 1 sebelum BOM bisa disimpan.
+                                </div>
+
+                                <div v-else class="space-y-2">
+                                    <div
+                                        v-for="(op, opIdx) in item.operations"
+                                        :key="opIdx"
+                                        class="grid items-start gap-3 rounded-md border border-sidebar-border/40 bg-muted/20 p-2 sm:grid-cols-[auto_1fr_1fr_auto]"
+                                    >
+                                        <div class="flex items-center pt-1">
+                                            <span class="inline-flex rounded px-2 py-0.5 text-xs font-semibold bg-purple-100 text-purple-700">Op</span>
+                                        </div>
+
+                                        <div class="grid gap-1">
+                                            <Label class="text-xs">Work Center</Label>
+                                            <select
+                                                v-model="op.work_center_id"
+                                                class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                            >
+                                                <option :value="null">— pilih work center —</option>
+                                                <option v-for="wc in workCenters" :key="wc.id" :value="wc.id">
+                                                    {{ wc.name }}
+                                                </option>
+                                            </select>
+                                        </div>
+
+                                        <div class="grid gap-1">
+                                            <Label class="text-xs">Notes</Label>
+                                            <Input v-model="op.notes" placeholder="opsional" />
+                                        </div>
+
+                                        <div class="flex items-center pt-5">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                class="text-destructive hover:text-destructive"
+                                                @click="removeOperation(idx, opIdx)"
+                                            >
+                                                ✕
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 

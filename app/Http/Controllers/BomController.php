@@ -101,20 +101,41 @@ class BomController extends Controller
             ]);
 
             foreach ($validated['items'] ?? [] as $i => $item) {
-                BomItem::create([
-                    'bom_id'             => $bom->id,
-                    'line_type'          => $item['line_type'],
-                    'component_part_id'  => $item['component_part_id'] ?? null,
-                    'work_center_id'     => $item['work_center_id'] ?? null,
-                    'uom_id'             => $item['line_type'] === 'part' ? ($item['uom_id'] ?? null) : null,
-                    'quantity'           => $item['line_type'] === 'part' ? $item['quantity'] : null,
-                    'notes'              => $item['notes'] ?? null,
-                    'sort_order'         => $item['sort_order'] ?? $i,
-                ]);
+                $this->createMaterialWithOperations($bom, $item, $i);
             }
         });
 
         return to_route('bom.index');
+    }
+
+    /**
+     * Create a material (part) line plus its nested operations. Operations are
+     * never top-level - they always belong under the material they're created for.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private function createMaterialWithOperations(Bom $bom, array $item, int $sortOrderFallback): void
+    {
+        $materialItem = BomItem::create([
+            'bom_id'            => $bom->id,
+            'line_type'         => 'part',
+            'component_part_id' => $item['component_part_id'],
+            'uom_id'            => $item['uom_id'] ?? null,
+            'quantity'          => $item['quantity'],
+            'notes'             => $item['notes'] ?? null,
+            'sort_order'        => $item['sort_order'] ?? $sortOrderFallback,
+        ]);
+
+        foreach ($item['operations'] ?? [] as $j => $operation) {
+            BomItem::create([
+                'bom_id'             => $bom->id,
+                'parent_bom_item_id' => $materialItem->id,
+                'line_type'          => 'operation',
+                'work_center_id'     => $operation['work_center_id'],
+                'notes'              => $operation['notes'] ?? null,
+                'sort_order'         => $operation['sort_order'] ?? $j,
+            ]);
+        }
     }
 
     /**
@@ -149,16 +170,7 @@ class BomController extends Controller
             $bom->items()->delete();
 
             foreach ($validated['items'] ?? [] as $i => $item) {
-                BomItem::create([
-                    'bom_id'             => $bom->id,
-                    'line_type'          => $item['line_type'],
-                    'component_part_id'  => $item['component_part_id'] ?? null,
-                    'work_center_id'     => $item['work_center_id'] ?? null,
-                    'uom_id'             => $item['line_type'] === 'part' ? ($item['uom_id'] ?? null) : null,
-                    'quantity'           => $item['line_type'] === 'part' ? $item['quantity'] : null,
-                    'notes'              => $item['notes'] ?? null,
-                    'sort_order'         => $item['sort_order'] ?? $i,
-                ]);
+                $this->createMaterialWithOperations($bom, $item, $i);
             }
         });
 
@@ -232,21 +244,23 @@ class BomController extends Controller
 
         $visited[] = $part->id;
 
-        $bom->load(['items.componentPart', 'items.workCenter', 'items.uom']);
+        $bom->load(['materialItems.componentPart', 'materialItems.uom', 'materialItems.operations.workCenter']);
 
         return [
             'bom_id'   => $bom->id,
             'bom_name' => $bom->name,
-            'items'    => $bom->items->map(fn (BomItem $item): array => [
+            'items'    => $bom->materialItems->map(fn (BomItem $item): array => [
                 'id'         => $item->id,
-                'line_type'  => $item->line_type,
-                'label'      => $item->line_type === 'part'
-                    ? ($item->componentPart?->part_number . ' – ' . $item->componentPart?->name)
-                    : $item->workCenter?->name,
+                'label'      => $item->componentPart?->part_number.' – '.$item->componentPart?->name,
                 'quantity'   => $item->quantity !== null ? (string) $item->quantity : null,
                 'uom'        => $item->uom?->code,
                 'notes'      => $item->notes,
-                'sub_bom'    => $item->line_type === 'part' && $item->componentPart
+                'operations' => $item->operations->map(fn (BomItem $op): array => [
+                    'id'    => $op->id,
+                    'label' => $op->workCenter?->name,
+                    'notes' => $op->notes,
+                ])->values(),
+                'sub_bom'    => $item->componentPart
                     ? $this->buildPartBomTree($item->componentPart, $visited)
                     : null,
             ])->values(),
@@ -265,16 +279,16 @@ class BomController extends Controller
      */
     private function buildEditableBomTree(Bom $bom, string $code, array $visited = []): array
     {
-        $bom->load(['part', 'items.componentPart', 'items.workCenter', 'items.uom']);
+        $bom->load(['part', 'materialItems.componentPart', 'materialItems.uom', 'materialItems.operations.workCenter']);
         $visited = [...$visited, $bom->part_id];
 
         $childIndex = 1;
         $children = [];
 
-        $items = $bom->items->map(function (BomItem $item) use (&$children, &$childIndex, $code, $visited): array {
+        $items = $bom->materialItems->map(function (BomItem $item) use (&$children, &$childIndex, $code, $visited): array {
             $subBom = null;
 
-            if ($item->line_type === 'part' && $item->componentPart && ! in_array($item->componentPart->id, $visited, true)) {
+            if ($item->componentPart && ! in_array($item->componentPart->id, $visited, true)) {
                 $subBom = $item->componentPart->activeBom();
             }
 
@@ -286,18 +300,21 @@ class BomController extends Controller
 
             return [
                 'id'                => $item->id,
-                'line_type'         => $item->line_type,
                 'component_part_id' => $item->component_part_id,
-                'work_center_id'    => $item->work_center_id,
                 'uom_id'            => $item->uom_id,
                 'uom_code'          => $item->uom?->code,
                 'quantity'          => $item->quantity !== null ? (string) $item->quantity : null,
                 'notes'             => $item->notes,
                 'sort_order'        => $item->sort_order,
-                'label'             => $item->line_type === 'part'
-                    ? ($item->componentPart?->part_number . ' – ' . $item->componentPart?->name)
-                    : $item->workCenter?->name,
+                'label'             => $item->componentPart?->part_number.' – '.$item->componentPart?->name,
                 'has_sub_bom'       => $subBom !== null,
+                'operations'        => $item->operations->map(fn (BomItem $op): array => [
+                    'id'             => $op->id,
+                    'work_center_id' => $op->work_center_id,
+                    'label'          => $op->workCenter?->name,
+                    'notes'          => $op->notes,
+                    'sort_order'     => $op->sort_order,
+                ])->values(),
             ];
         })->values();
 

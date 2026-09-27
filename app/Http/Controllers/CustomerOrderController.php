@@ -164,6 +164,7 @@ class CustomerOrderController extends Controller
                 'order_date' => $order->order_date?->format('Y-m-d'),
                 'delivery_date' => $order->delivery_date?->format('Y-m-d'),
                 'po_number' => $order->po_number,
+                'po_date' => $order->po_date?->format('Y-m-d'),
                 'project_code' => $order->project_code,
                 'delivery_type' => $order->delivery_type,
                 'currency_code' => $order->currency_code,
@@ -277,6 +278,7 @@ class CustomerOrderController extends Controller
                 'project_code' => $customerOrder->project_code,
                 'delivery_type' => $customerOrder->delivery_type,
                 'po_number' => $customerOrder->po_number,
+                'po_date' => $customerOrder->po_date?->format('Y-m-d'),
                 'currency_code' => $customerOrder->currency_code,
                 'notes' => $customerOrder->notes,
                 'lines' => $customerOrder->items->map(fn (CustomerOrderItem $item): array => [
@@ -351,6 +353,7 @@ class CustomerOrderController extends Controller
                 'project_code' => CustomerOrder::generateProjectCode(),
                 'delivery_type' => $validated['delivery_type'] ?? null,
                 'po_number' => $validated['po_number'] ?? null,
+                'po_date' => $validated['po_date'] ?? null,
                 'currency_code' => strtoupper((string) ($validated['currency_code'] ?? AppSetting::get('default_currency_code', 'IDR'))),
                 'subtotal' => 0,
                 'needs_mo_suggestion' => false,
@@ -429,6 +432,7 @@ class CustomerOrderController extends Controller
                 'payment_terms' => $validated['payment_terms'] ?? null,
                 'delivery_type' => $validated['delivery_type'] ?? null,
                 'po_number' => $validated['po_number'] ?? null,
+                'po_date' => $validated['po_date'] ?? null,
                 'currency_code' => strtoupper((string) ($validated['currency_code'] ?? AppSetting::get('default_currency_code', 'IDR'))),
                 'notes' => $validated['notes'] ?? null,
             ]);

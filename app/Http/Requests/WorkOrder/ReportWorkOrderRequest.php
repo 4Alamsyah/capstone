@@ -19,6 +19,9 @@ class ReportWorkOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
+            // Which BOM node (material/sub-assembly) this submission is for, so
+            // it can be attributed for a per-node Undo. Null = the root/FG node.
+            'bom_item_id' => ['nullable', 'integer', 'exists:bom_items,id'],
             'good_quantity' => ['required', 'numeric', 'min:0'],
             'reject_quantity' => ['nullable', 'numeric', 'min:0'],
             'reject_reason' => [

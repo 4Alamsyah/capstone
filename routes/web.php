@@ -104,6 +104,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/work-orders', [WorkOrderController::class, 'store'])->middleware('permission:module.manufacturing.work_orders,full')->name('work-orders.store');
     Route::get('/work-orders/{workOrder}/report', [WorkOrderController::class, 'report'])->middleware('permission:module.manufacturing.work_orders')->name('work-orders.report.form');
     Route::post('/work-orders/{workOrder}/report', [WorkOrderController::class, 'submitReport'])->middleware('permission:module.manufacturing.work_orders,edit')->name('work-orders.report.store');
+    Route::delete('/work-orders/{workOrder}/report/last', [WorkOrderController::class, 'undoLastReport'])->middleware('permission:module.manufacturing.work_orders,edit')->name('work-orders.report.undo');
     Route::post('/work-orders/{workOrder}/qc/pass', [WorkOrderController::class, 'qcPass'])->middleware('permission:module.manufacturing.work_orders,edit')->name('work-orders.qc.pass');
     Route::post('/work-orders/{workOrder}/qc/reject', [WorkOrderController::class, 'qcReject'])->middleware('permission:module.manufacturing.work_orders,edit')->name('work-orders.qc.reject');
     Route::get('/work-orders/{workOrder}', [WorkOrderController::class, 'show'])->middleware('permission:module.manufacturing.work_orders')->name('work-orders.show');
