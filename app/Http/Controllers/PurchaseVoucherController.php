@@ -5,9 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\PurchaseVoucher\ConvertToPurchaseOrderRequest;
 use App\Http\Requests\PurchaseVoucher\StorePurchaseVoucherRequest;
 use App\Models\AppSetting;
+use App\Models\ChartOfAccount;
+use App\Models\Currency;
 use App\Models\CustomerOrder;
 use App\Models\CustomerOrderItem;
-use App\Models\Currency;
 use App\Models\Part;
 use App\Models\PartSupplierPrice;
 use App\Models\PurchaseOrder;
@@ -18,6 +19,7 @@ use App\Models\Stock;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Support\NotificationDispatcher;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +35,7 @@ class PurchaseVoucherController extends Controller
         $query = PurchaseVoucher::with(['items', 'customerOrder', 'creator']);
 
         if ($request->filled('search')) {
-            $query->where('pv_number', 'like', '%' . $request->input('search') . '%');
+            $query->where('pv_number', 'like', '%'.$request->input('search').'%');
         }
 
         if ($request->filled('status')) {
@@ -164,6 +166,12 @@ class PurchaseVoucherController extends Controller
                 'approval_notes' => $purchaseVoucher->approval_notes,
                 'required_date' => $purchaseVoucher->required_date?->format('Y-m-d'),
                 'notes' => $purchaseVoucher->notes,
+                'recipient_type' => $purchaseVoucher->recipient_type,
+                'supplier_id' => $purchaseVoucher->supplier_id,
+                'paid_to' => $purchaseVoucher->paid_to,
+                'chart_of_account_id' => $purchaseVoucher->chart_of_account_id,
+                'can_print' => $purchaseVoucher->canPrint(),
+
                 // Each item carries whether its part is still purchase-type (no active BOM
                 // of its own) and any supplier prices already on file for it, so the
                 // Convert-to-PO screen can flag bad data and pre-fill/backfill pricing.
@@ -191,6 +199,8 @@ class PurchaseVoucherController extends Controller
                 ])->values(),
             ],
             'suppliers' => Supplier::orderBy('name')->get(['id', 'name']),
+            'chartOfAccounts' => ChartOfAccount::orderBy('code')
+                ->get(['id', 'code', 'name']),
             'currencies' => Currency::where('is_active', true)->get(['code', 'name', 'symbol']),
             'defaultCurrency' => AppSetting::get('default_currency_code', 'IDR'),
             'canManageApprovals' => auth()->user()->canApprovePurchaseVoucher(),
@@ -210,6 +220,69 @@ class PurchaseVoucherController extends Controller
                 ])
                 ->values(),
         ]);
+    }
+
+    /**
+     * Stream a printable PDF of an approved purchase voucher.
+     */
+    public function document(PurchaseVoucher $purchaseVoucher): \Symfony\Component\HttpFoundation\Response
+    {
+        abort_unless(
+            $purchaseVoucher->canPrint(),
+            403,
+            'Hanya Purchase Voucher yang sudah disetujui dapat dicetak.'
+        );
+
+        $purchaseVoucher->loadMissing([
+            'customerOrder',
+            'items.part',
+            'creator',
+            'approver',
+            'chartofAccount',
+        ]);
+
+        $pdf = Pdf::loadView('documents.purchase-voucher', [
+            'purchaseVoucher' => $purchaseVoucher,
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->stream($purchaseVoucher->pv_number.'.pdf');
+    }
+
+    public function updatePaymentInformation(Request $request, PurchaseVoucher $purchaseVoucher): RedirectResponse
+    {
+        $validated = $request->validate([
+            'recipient_type' => ['required', 'in:supplier,manual'],
+            'supplier_id' => ['exclude_unless:recipient_type,supplier', 'required', 'integer', 'exists:suppliers,id'],
+            'paid_to' => ['exclude_unless:recipient_type,manual', 'required', 'string', 'max:255'],
+            'chart_of_account_id' => ['nullable', 'integer', 'exists:chart_of_accounts,id'],
+        ]);
+
+        DB::transaction(function () use ($validated, $purchaseVoucher) {
+            $voucher = PurchaseVoucher::query()
+                ->lockForUpdate()
+                ->findOrFail($purchaseVoucher->id);
+
+            abort_unless(
+                $voucher->status === PurchaseVoucher::STATUS_DRAFT,
+                403,
+                'Informasi pembayaran hanya dapat diubah saat status Draft.'
+            );
+
+            $supplier = $validated['recipient_type'] === 'supplier'
+                ? Supplier::findOrFail($validated['supplier_id'])
+                : null;
+
+            $voucher->update([
+                'recipient_type' => $validated['recipient_type'],
+                'supplier_id' => $supplier?->id,
+                'paid_to' => $supplier
+                    ? $supplier->name
+                    : trim($validated['paid_to']),
+                'chart_of_account_id' => $validated['chart_of_account_id']??null,
+            ]);
+        });
+
+        return back()->with('success', 'Payment Information berhasil disimpan.');
     }
 
     public function submit(Request $request, PurchaseVoucher $purchaseVoucher): RedirectResponse
@@ -500,6 +573,7 @@ class PurchaseVoucherController extends Controller
             ->get()
             ->filter(function ($part) {
                 $totalStock = (int) ($part->total_stock ?? 0);
+
                 return $totalStock < $part->safety_stock;
             })
             ->map(function ($part) {
@@ -563,7 +637,7 @@ class PurchaseVoucherController extends Controller
 
     public function destroy(PurchaseVoucher $purchaseVoucher): RedirectResponse
     {
-        if (!in_array($purchaseVoucher->status, [
+        if (! in_array($purchaseVoucher->status, [
             PurchaseVoucher::STATUS_DRAFT,
             PurchaseVoucher::STATUS_REJECTED,
             PurchaseVoucher::STATUS_CANCELLED,
@@ -588,7 +662,7 @@ class PurchaseVoucherController extends Controller
     private function ensureApprover(Request $request): void
     {
         $user = $request->user();
-        if (!$user instanceof User || !$user->canApprovePurchaseVoucher()) {
+        if (! $user instanceof User || ! $user->canApprovePurchaseVoucher()) {
             throw new AuthorizationException('Hanya user dengan permission approve.purchase_voucher yang dapat melakukan approval.');
         }
     }

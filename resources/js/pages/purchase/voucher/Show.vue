@@ -34,6 +34,11 @@ type CO = {
 };
 type UserRef = { id: number; name: string };
 type Supplier = { id: number; name: string };
+type ChartOfAccount = {
+    id: number;
+    code: string;
+    name: string;
+};
 type Currency = { code: string; name: string; symbol: string };
 type QuotationOption = { quotation_number: string; items_label: string };
 
@@ -55,11 +60,17 @@ type PurchaseVoucher = {
     approval_notes?: string;
     required_date?: string;
     notes?: string;
+    recipient_type: 'supplier' | 'manual' | null;
+    supplier_id: number | null;
+    paid_to: string | null;
+    chart_of_account_id: number | null;
+    can_print: boolean;
 };
 
 type Props = {
     purchaseVoucher: PurchaseVoucher;
     suppliers: Supplier[];
+    chartOfAccounts: ChartOfAccount[];
     currencies: Currency[];
     defaultCurrency: string;
     canManageApprovals: boolean;
@@ -130,6 +141,30 @@ const convertForm = useForm({
 const approvalForm = useForm({
     approval_notes: '',
 });
+
+const paymentForm = useForm({
+    recipient_type: props.purchaseVoucher.recipient_type ?? 'supplier',
+    supplier_id: props.purchaseVoucher.supplier_id ?? '',
+    paid_to: props.purchaseVoucher.paid_to ?? '',
+    chart_of_account_id: props.purchaseVoucher.chart_of_account_id ?? '',
+});
+
+const savePaymentInformation = () => {
+    paymentForm.patch(
+        `/purchase/voucher/${props.purchaseVoucher.id}/payment-information`,
+        {
+            preserveScroll: true,
+        },
+    );
+};
+
+const selectedPaymentAccount = computed(() =>
+    props.chartOfAccounts.find(
+        (account) =>
+            account.id === props.purchaseVoucher.chart_of_account_id,
+    ),
+);
+
 
 const selectedItemsForConvert = ref<Record<number, boolean>>({});
 const poRemarks = ref<Record<number, string>>({});
@@ -260,6 +295,15 @@ const convertToPo = () => {
                     >
                         {{ statusLabels[String(purchaseVoucher.status)] ?? purchaseVoucher.status }}
                     </span>
+                    <Button v-if="purchaseVoucher.can_print" as-child>
+                        <a
+                            :href="`/purchase/voucher/${purchaseVoucher.id}/print`"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Print PDF
+                        </a>
+                    </Button>
                     <Button variant="outline" as-child>
                         <Link href="/purchase/voucher">Back to List</Link>
                     </Button>
@@ -296,6 +340,139 @@ const convertToPo = () => {
                     <span class="font-medium">Catatan Approval:</span> {{ purchaseVoucher.approval_notes }}
                 </div>
             </div>
+
+
+            <!-- Payment Information -->
+            <div class="rounded-lg border border-sidebar-border/70 p-4">
+                <div class="mb-4 text-sm font-semibold">
+                    Payment Information
+                </div>
+
+                <form
+                    v-if="purchaseVoucher.status === 1"
+                    class="space-y-4"
+                    @submit.prevent="savePaymentInformation"
+                >
+                    <div class="grid gap-4 md:grid-cols-3">
+                        <div class="grid gap-2">
+                            <Label for="recipient_type">Recipient Type</Label>
+
+                            <select
+                                id="recipient_type"
+                                v-model="paymentForm.recipient_type"
+                                class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            >
+                                <option value="supplier">Supplier</option>
+                                <option value="manual">Other / Manual</option>
+                            </select>
+
+                            <p class="text-xs text-red-600">
+                                {{ paymentForm.errors.recipient_type }}
+                            </p>
+                        </div>
+
+                        <div class="grid gap-2">
+                            <Label>Paid To</Label>
+
+                            <select
+                                v-if="paymentForm.recipient_type === 'supplier'"
+                                v-model="paymentForm.supplier_id"
+                                class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            >
+                                <option value="">-- Pilih Supplier --</option>
+
+                                <option
+                                    v-for="supplier in suppliers"
+                                    :key="supplier.id"
+                                    :value="supplier.id"
+                                >
+                                    {{ supplier.name }}
+                                </option>
+                            </select>
+
+                            <Input
+                                v-else
+                                v-model="paymentForm.paid_to"
+                                placeholder="Nama penerima pembayaran"
+                            />
+
+                            <p class="text-xs text-red-600">
+                                {{ paymentForm.errors.supplier_id || paymentForm.errors.paid_to }}
+                            </p>
+                        </div>
+
+                        <div class="grid gap-2">
+                            <Label for="payment_account">Account (COA)</Label>
+
+                            <select
+                                id="payment_account"
+                                v-model="paymentForm.chart_of_account_id"
+                                class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            >
+                                <option value="">-- Pilih Account --</option>
+
+                                <option
+                                    v-for="account in chartOfAccounts"
+                                    :key="account.id"
+                                    :value="account.id"
+                                >
+                                    {{ account.code }} - {{ account.name }}
+                                </option>
+                            </select>
+
+                            <p class="text-xs text-red-600">
+                                {{ paymentForm.errors.chart_of_account_id }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-3">
+                        <span
+                            v-if="paymentForm.recentlySuccessful"
+                            class="text-sm text-green-600"
+                        >
+                            Payment Information saved.
+                        </span>
+
+                        <Button
+                            type="submit"
+                            :disabled="paymentForm.processing"
+                        >
+                            {{ paymentForm.processing ? 'Saving...' : 'Save Payment Information' }}
+                        </Button>
+                    </div>
+                </form>
+
+                <div v-else class="grid gap-4 text-sm md:grid-cols-3">
+                    <div>
+                        <span class="text-muted-foreground">
+                            Recipient Type
+                        </span>
+                        <div class="mt-1 font-medium">
+                            {{ purchaseVoucher.recipient_type ?? '-' }}
+                        </div>
+                    </div>
+
+                    <div>
+                        <span class="text-muted-foreground">Paid To</span>
+                        <div class="mt-1 font-medium">
+                            {{ purchaseVoucher.paid_to ?? '-' }}
+                        </div>
+                    </div>
+
+                    <div>
+                        <span class="text-muted-foreground">Account (COA)</span>
+                        <div class="mt-1 font-medium">
+                            {{
+                                selectedPaymentAccount
+                                    ? `${selectedPaymentAccount.code} - ${selectedPaymentAccount.name}`
+                                    : '-'
+                            }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
 
             <!-- Items Table -->
             <div class="rounded-lg border border-sidebar-border/70 p-4">
