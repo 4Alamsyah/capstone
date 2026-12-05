@@ -11,6 +11,9 @@ import type { BreadcrumbItem } from '@/types';
 type QuotationItem = {
     id: number;
     quotation_number: string;
+    is_confirmed: boolean;
+    co_number: string | null;
+    status_label: string;
     order_date: string | null;
     delivery_date: string | null;
     currency_code: string;
@@ -46,6 +49,7 @@ type Props = {
         search: string;
         order_from: string;
         order_to: string;
+        status: string;
     };
     pagination: PaginationMeta;
 };
@@ -61,6 +65,7 @@ const filterForm = useForm({
     search: props.filters.search ?? '',
     order_from: props.filters.order_from ?? '',
     order_to: props.filters.order_to ?? '',
+    status: props.filters.status ?? '',
 });
 
 const submitFilter = () => {
@@ -75,6 +80,7 @@ const clearFilter = () => {
     filterForm.search = '';
     filterForm.order_from = '';
     filterForm.order_to = '';
+    filterForm.status = '';
     submitFilter();
 };
 
@@ -129,8 +135,16 @@ const paginationText = computed(() => {
                         <span class="text-xs text-muted-foreground">Date To</span>
                         <Input v-model="filterForm.order_to" type="date" class="w-44" />
                     </div>
+                    <div class="grid gap-1">
+                        <span class="text-xs text-muted-foreground">Status</span>
+                        <select v-model="filterForm.status" class="h-9 w-48 rounded-md border border-input bg-transparent px-3 text-sm">
+                            <option value="">Semua</option>
+                            <option value="pending">Belum dikonfirmasi</option>
+                            <option value="confirmed">Sudah dikonfirmasi</option>
+                        </select>
+                    </div>
                     <Button variant="outline" @click="submitFilter">Filter</Button>
-                    <Button v-if="filterForm.search || filterForm.order_from || filterForm.order_to" variant="ghost" @click="clearFilter">Clear</Button>
+                    <Button v-if="filterForm.search || filterForm.order_from || filterForm.order_to || filterForm.status" variant="ghost" @click="clearFilter">Clear</Button>
                 </div>
 
                 <div class="overflow-x-auto">
@@ -143,12 +157,13 @@ const paginationText = computed(() => {
                                 <th class="py-2 pr-3">Delivery Target</th>
                                 <th class="py-2 pr-3">Items</th>
                                 <th class="py-2 pr-3">Total</th>
+                                <th class="py-2 pr-3">Status</th>
                                 <th class="py-2 pr-3 text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-if="quotations.length === 0">
-                                <td colspan="7" class="py-8 text-center text-muted-foreground">No quotations found.</td>
+                                <td colspan="8" class="py-8 text-center text-muted-foreground">No quotations found.</td>
                             </tr>
                             <tr v-for="quotation in quotations" :key="quotation.id" class="border-b border-sidebar-border/40 align-top last:border-0">
                                 <td class="py-2 pr-3 font-mono font-medium">{{ quotation.quotation_number }}</td>
@@ -163,18 +178,29 @@ const paginationText = computed(() => {
                                     </div>
                                 </td>
                                 <td class="py-2 pr-3 font-semibold">{{ Number(quotation.subtotal).toLocaleString() }} {{ quotation.currency_code }}</td>
+                                <td class="py-2 pr-3">
+                                    <span
+                                        class="inline-block rounded-full px-2 py-0.5 text-xs font-medium"
+                                        :class="quotation.is_confirmed ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'"
+                                    >
+                                        {{ quotation.is_confirmed ? 'Dikonfirmasi' : 'Belum dikonfirmasi' }}
+                                    </span>
+                                    <div v-if="quotation.is_confirmed" class="mt-1 text-xs text-muted-foreground">
+                                        {{ quotation.co_number }} · {{ quotation.status_label }}
+                                    </div>
+                                </td>
                                 <td class="py-2 pr-3 text-right">
                                     <div class="flex justify-end gap-2">
                                         <Button size="sm" variant="outline" as-child>
                                             <a :href="`/sales/quotations/${quotation.id}/document`" target="_blank" rel="noopener">Download PDF</a>
                                         </Button>
-                                        <Button size="sm" variant="default" @click="generateCustomerOrder(quotation)">
+                                        <Button v-if="!quotation.is_confirmed" size="sm" variant="default" @click="generateCustomerOrder(quotation)">
                                             Generate CO
                                         </Button>
-                                        <Button size="sm" variant="outline" as-child>
+                                        <Button v-if="!quotation.is_confirmed" size="sm" variant="outline" as-child>
                                             <Link :href="`/sales/quotations/${quotation.id}/edit`">Edit</Link>
                                         </Button>
-                                        <Button size="sm" variant="destructive" @click="deleteQuotation(quotation)">Delete</Button>
+                                        <Button v-if="!quotation.is_confirmed" size="sm" variant="destructive" @click="deleteQuotation(quotation)">Delete</Button>
                                     </div>
                                 </td>
                             </tr>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Quotation {{ $quotation->co_number }}</title>
+    <title>Quotation {{ $quotation->quotation_number ?: $quotation->co_number }}</title>
     <style>
         @page {
             size: A4 portrait;
@@ -122,6 +122,8 @@
             font-size: 14px;
             text-align: center;
         }
+
+        .bom-row td { font-size: 11px; color: #444; padding-top: 1px; padding-bottom: 1px; border-top: 0; }
 
         .col-qty { width: 14%; text-align: center; }
         .col-desc { width: 53%; }
@@ -267,7 +269,7 @@
                             <table class="meta-row">
                                 <tr>
                                     <td class="meta-label">QUOTATION NUMBER</td>
-                                    <td class="meta-value">{{ $quotation->co_number }}</td>
+                                    <td class="meta-value">{{ $quotation->quotation_number ?: $quotation->co_number }}</td>
                                 </tr>
                                 <tr>
                                     <td class="meta-label">QUOTATION DATE</td>
@@ -312,6 +314,14 @@
                         <td class="col-unit">{{ $item ? number_format((float) $item->unit_price, 2, '.', ',') : '' }}</td>
                         <td class="col-amount">{{ $item ? number_format((float) $item->line_total, 2, '.', ',') : '' }}</td>
                     </tr>
+                    @foreach (($item ? ($materials[$item->id] ?? []) : []) as $mat)
+                        <tr class="bom-row">
+                            <td class="col-qty">{{ $mat['quantity'] !== null ? rtrim(rtrim(number_format($mat['quantity'], 4, '.', ''), '0'), '.') . ' ' . $mat['unit'] : '' }}</td>
+                            <td class="col-desc" style="padding-left: {{ 14 + $mat['depth'] * 12 }}px;">- {{ $mat['part_number'] }} - {{ $mat['name'] }}</td>
+                            <td class="col-unit"></td>
+                            <td class="col-amount"></td>
+                        </tr>
+                    @endforeach
                 @endfor
             </tbody>
         </table>

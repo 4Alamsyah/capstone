@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Heading from '@/components/Heading.vue';
@@ -37,13 +37,16 @@ type ImportResult = {
 type Props = {
     accounts: Account[];
     typeLabels: Record<string, string>;
-    filters: { search: string };
+    categories: string[];
+    filters: { search: string; account_type: string; status: string; category: string };
     pagination: {
         current_page: number;
         last_page: number;
         total: number;
         from: number | null;
         to: number | null;
+        prev_page_url: string | null;
+        next_page_url: string | null;
     };
     importResult?: ImportResult | null;
 };
@@ -70,7 +73,22 @@ const form = useForm({
 
 const searchForm = useForm({
     search: props.filters.search ?? '',
+    account_type: props.filters.account_type ?? '',
+    status: props.filters.status ?? '',
+    category: props.filters.category ?? '',
 });
+
+const hasFilter = computed(
+    () => !!(searchForm.search || searchForm.account_type || searchForm.status || searchForm.category),
+);
+
+const clearFilter = () => {
+    searchForm.search = '';
+    searchForm.account_type = '';
+    searchForm.status = '';
+    searchForm.category = '';
+    submitSearch();
+};
 
 const submitSearch = () => {
     searchForm.get('/accounting/chart-of-accounts', {
@@ -81,11 +99,23 @@ const submitSearch = () => {
 };
 
 const exportUrl = computed(() => {
-    const search = searchForm.search.trim();
+    const params = new URLSearchParams();
+    const entries: Record<string, string> = {
+        search: searchForm.search.trim(),
+        account_type: searchForm.account_type,
+        status: searchForm.status,
+        category: searchForm.category,
+    };
 
-    return search
-        ? `/accounting/chart-of-accounts/export?search=${encodeURIComponent(search)}`
-        : '/accounting/chart-of-accounts/export';
+    Object.entries(entries).forEach(([key, value]) => {
+        if (value) {
+            params.set(key, value);
+        }
+    });
+
+    const query = params.toString();
+
+    return query ? `/accounting/chart-of-accounts/export?${query}` : '/accounting/chart-of-accounts/export';
 });
 
 const importForm = useForm<{ file: File | null }>({
@@ -280,13 +310,39 @@ const deleteAccount = (account: Account) => {
             </div>
 
             <div class="rounded-lg border border-sidebar-border/70 bg-card p-5">
-                <form class="mb-4 flex gap-2" @submit.prevent="submitSearch">
-                    <Input
-                        v-model="searchForm.search"
-                        :placeholder="t('accounting.chart_of_accounts.search_placeholder')"
-                        class="max-w-sm"
-                    />
+                <form class="mb-4 flex flex-wrap items-end gap-2" @submit.prevent="submitSearch">
+                    <div class="grid gap-1">
+                        <span class="text-xs text-muted-foreground">{{ t('common.search') }}</span>
+                        <Input
+                            v-model="searchForm.search"
+                            :placeholder="t('accounting.chart_of_accounts.search_placeholder')"
+                            class="w-64"
+                        />
+                    </div>
+                    <div class="grid gap-1">
+                        <span class="text-xs text-muted-foreground">{{ t('accounting.chart_of_accounts.table_type') }}</span>
+                        <select v-model="searchForm.account_type" class="h-9 w-40 rounded-md border border-input bg-transparent px-3 text-sm" @change="submitSearch">
+                            <option value="">-</option>
+                            <option v-for="(label, key) in typeLabels" :key="key" :value="key">{{ label }}</option>
+                        </select>
+                    </div>
+                    <div class="grid gap-1">
+                        <span class="text-xs text-muted-foreground">{{ t('accounting.chart_of_accounts.table_category') }}</span>
+                        <select v-model="searchForm.category" class="h-9 w-48 rounded-md border border-input bg-transparent px-3 text-sm" @change="submitSearch">
+                            <option value="">-</option>
+                            <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
+                        </select>
+                    </div>
+                    <div class="grid gap-1">
+                        <span class="text-xs text-muted-foreground">{{ t('accounting.chart_of_accounts.table_status') }}</span>
+                        <select v-model="searchForm.status" class="h-9 w-36 rounded-md border border-input bg-transparent px-3 text-sm" @change="submitSearch">
+                            <option value="">-</option>
+                            <option value="active">{{ t('accounting.chart_of_accounts.status_active') }}</option>
+                            <option value="inactive">{{ t('accounting.chart_of_accounts.status_inactive') }}</option>
+                        </select>
+                    </div>
                     <Button type="submit" variant="outline">{{ t('common.search') }}</Button>
+                    <Button v-if="hasFilter" type="button" variant="ghost" @click="clearFilter">Clear</Button>
                 </form>
 
                 <div
@@ -344,8 +400,23 @@ const deleteAccount = (account: Account) => {
                                     >
                                 </td>
                             </tr>
+                            <tr v-if="accounts.length === 0">
+                                <td colspan="6" class="px-4 py-8 text-center text-muted-foreground">-</td>
+                            </tr>
                         </tbody>
                     </table>
+                </div>
+
+                <div class="mt-4 flex items-center justify-between gap-3 text-sm text-muted-foreground">
+                    <span>{{ pagination.from ?? 0 }}-{{ pagination.to ?? 0 }} / {{ pagination.total }}</span>
+                    <div class="flex gap-2">
+                        <Button v-if="pagination.prev_page_url" size="sm" variant="outline" as-child>
+                            <Link :href="pagination.prev_page_url" preserve-scroll>Prev</Link>
+                        </Button>
+                        <Button v-if="pagination.next_page_url" size="sm" variant="outline" as-child>
+                            <Link :href="pagination.next_page_url" preserve-scroll>Next</Link>
+                        </Button>
+                    </div>
                 </div>
             </div>
 

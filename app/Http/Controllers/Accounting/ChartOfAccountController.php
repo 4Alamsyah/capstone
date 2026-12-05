@@ -25,6 +25,9 @@ class ChartOfAccountController extends Controller
     public function index(Request $request): Response
     {
         $search = trim((string) $request->string('search'));
+        $type = $this->filterValue($request, 'account_type', array_keys(ChartOfAccount::typeLabels()));
+        $status = $this->filterValue($request, 'status', ['active', 'inactive']);
+        $category = trim((string) $request->string('category'));
 
         $accounts = ChartOfAccount::query()
             ->when($search !== '', function ($query) use ($search): void {
@@ -34,8 +37,11 @@ class ChartOfAccountController extends Controller
                         ->orWhere('category', 'like', "%{$search}%");
                 });
             })
-            ->latest()
-            ->paginate(10)
+            ->when($type !== '', fn ($query) => $query->where('account_type', $type))
+            ->when($status !== '', fn ($query) => $query->where('status', $status))
+            ->when($category !== '', fn ($query) => $query->where('category', $category))
+            ->orderBy('code')
+            ->paginate(25)
             ->withQueryString();
 
         return Inertia::render('accounting/ChartOfAccounts', [
@@ -48,16 +54,29 @@ class ChartOfAccountController extends Controller
                 'status' => $account->status,
             ])->values(),
             'typeLabels' => ChartOfAccount::typeLabels(),
-            'filters' => ['search' => $search],
+            'categories' => ChartOfAccount::query()->whereNotNull('category')->distinct()->orderBy('category')->pluck('category')->values(),
+            'filters' => ['search' => $search, 'account_type' => $type, 'status' => $status, 'category' => $category],
             'pagination' => [
                 'current_page' => $accounts->currentPage(),
                 'last_page' => $accounts->lastPage(),
                 'total' => $accounts->total(),
                 'from' => $accounts->firstItem(),
                 'to' => $accounts->lastItem(),
+                'prev_page_url' => $accounts->previousPageUrl(),
+                'next_page_url' => $accounts->nextPageUrl(),
             ],
             'importResult' => session('import_result'),
         ]);
+    }
+
+    /**
+     * @param  list<string>  $allowed
+     */
+    private function filterValue(Request $request, string $key, array $allowed): string
+    {
+        $value = $request->string($key)->toString();
+
+        return in_array($value, $allowed, true) ? $value : '';
     }
 
     public function store(Request $request): RedirectResponse
@@ -103,6 +122,9 @@ class ChartOfAccountController extends Controller
     public function export(Request $request): StreamedResponse
     {
         $search = trim((string) $request->string('search'));
+        $type = $this->filterValue($request, 'account_type', array_keys(ChartOfAccount::typeLabels()));
+        $status = $this->filterValue($request, 'status', ['active', 'inactive']);
+        $category = trim((string) $request->string('category'));
 
         $accounts = ChartOfAccount::query()
             ->when($search !== '', function ($query) use ($search): void {
@@ -112,6 +134,9 @@ class ChartOfAccountController extends Controller
                         ->orWhere('category', 'like', "%{$search}%");
                 });
             })
+            ->when($type !== '', fn ($query) => $query->where('account_type', $type))
+            ->when($status !== '', fn ($query) => $query->where('status', $status))
+            ->when($category !== '', fn ($query) => $query->where('category', $category))
             ->orderBy('code')
             ->get(['code', 'name', 'category', 'account_type', 'status']);
 

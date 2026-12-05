@@ -23,13 +23,23 @@ class QuotationController extends Controller
         $search = trim((string) $request->string('search'));
         $orderFrom = $request->string('order_from')->toString();
         $orderTo = $request->string('order_to')->toString();
+        $statusFilter = $request->string('status')->toString();
+        if (! in_array($statusFilter, ['pending', 'confirmed'], true)) {
+            $statusFilter = '';
+        }
 
         $quotes = CustomerOrder::query()
             ->with(['customer', 'items.part'])
-            ->where('status', CustomerOrder::STATUS_QUOTATION)
+            ->where(function ($builder): void {
+                $builder->where('status', CustomerOrder::STATUS_QUOTATION)
+                    ->orWhereNotNull('quotation_number');
+            })
+            ->when($statusFilter === 'pending', fn ($builder) => $builder->where('status', CustomerOrder::STATUS_QUOTATION))
+            ->when($statusFilter === 'confirmed', fn ($builder) => $builder->where('status', '!=', CustomerOrder::STATUS_QUOTATION))
             ->when($search !== '', function ($builder) use ($search): void {
                 $builder->where(function ($inner) use ($search): void {
                     $inner->where('co_number', 'like', "%{$search}%")
+                        ->orWhere('quotation_number', 'like', "%{$search}%")
                         ->orWhereHas('customer', function ($customerQuery) use ($search): void {
                             $customerQuery->where('name', 'like', "%{$search}%");
                         })
@@ -52,7 +62,10 @@ class QuotationController extends Controller
         return Inertia::render('sales/quotations/Index', [
             'quotations' => collect($quotes->items())->map(fn (CustomerOrder $quote): array => [
                 'id' => $quote->id,
-                'quotation_number' => $quote->co_number,
+                'quotation_number' => $quote->quotation_number ?: $quote->co_number,
+                'is_confirmed' => $quote->status !== CustomerOrder::STATUS_QUOTATION,
+                'co_number' => $quote->status !== CustomerOrder::STATUS_QUOTATION ? $quote->co_number : null,
+                'status_label' => $quote->status !== CustomerOrder::STATUS_QUOTATION ? (CustomerOrder::statusLabels()[$quote->status] ?? 'Confirmed') : 'Quotation',
                 'order_date' => $quote->order_date?->format('Y-m-d'),
                 'delivery_date' => $quote->delivery_date?->format('Y-m-d'),
                 'currency_code' => $quote->currency_code,
@@ -74,6 +87,7 @@ class QuotationController extends Controller
                 'search' => $search,
                 'order_from' => $orderFrom,
                 'order_to' => $orderTo,
+                'status' => $statusFilter,
             ],
             'pagination' => [
                 'current_page' => $quotes->currentPage(),
@@ -260,7 +274,7 @@ class QuotationController extends Controller
 
     public function document(CustomerOrder $quotation): \Symfony\Component\HttpFoundation\Response
     {
-        if ($quotation->status !== CustomerOrder::STATUS_QUOTATION) {
+        if ($quotation->status !== CustomerOrder::STATUS_QUOTATION && ! $quotation->quotation_number) {
             abort(404);
         }
 
@@ -269,11 +283,65 @@ class QuotationController extends Controller
             'items.part:id,part_number,name',
         ]);
 
+        $materials = [];
+        foreach ($quotation->items as $item) {
+            if ($item->part) {
+                $materials[$item->id] = $this->flattenBomMaterials($item->part, 1.0, 0, [$item->part->id]);
+            }
+        }
+
         $pdf = Pdf::loadView('documents.quotation', [
             'quotation' => $quotation,
+            'materials' => $materials,
         ])->setPaper('a4', 'portrait');
 
-        return $pdf->stream('Quotation-' . $quotation->co_number . '.pdf');
+        return $pdf->stream('Quotation-' . ($quotation->quotation_number ?: $quotation->co_number) . '.pdf');
+    }
+
+    /**
+     * Flatten the active BOM of a part into material rows (per 1 unit of the part),
+     * expanding sub-assemblies recursively. $path guards against circular BOMs.
+     *
+     * @param  list<int>  $path
+     * @return list<array{depth: int, part_number: string, name: string, quantity: float|null, unit: string}>
+     */
+    private function flattenBomMaterials(\App\Models\Part $part, float $multiplier, int $depth, array $path): array
+    {
+        $bom = $part->activeBom();
+        if (! $bom) {
+            return [];
+        }
+
+        $rows = [];
+        $lines = $bom->materialItems()
+            ->where('line_type', 'part')
+            ->with(['componentPart', 'uom'])
+            ->get();
+
+        foreach ($lines as $line) {
+            $component = $line->componentPart;
+            if (! $component) {
+                continue;
+            }
+
+            $qty = $line->quantity !== null ? (float) $line->quantity * $multiplier : null;
+            $rows[] = [
+                'depth' => $depth,
+                'part_number' => (string) $component->part_number,
+                'name' => (string) $component->name,
+                'quantity' => $qty,
+                'unit' => (string) ($line->uom?->name ?? ''),
+            ];
+
+            if (! in_array($component->id, $path, true)) {
+                $rows = array_merge(
+                    $rows,
+                    $this->flattenBomMaterials($component, $qty ?? $multiplier, $depth + 1, [...$path, $component->id])
+                );
+            }
+        }
+
+        return $rows;
     }
 
     public function generateCustomerOrder(CustomerOrder $quotation): RedirectResponse
