@@ -1,31 +1,25 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import { dashboard, login } from '@/routes';
 </script>
 
 <template>
-    <Head title="Welcome">
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap"
-            rel="stylesheet"
-        />
-    </Head>
+    <Head title="Welcome" />
     <div
-        class="relative min-h-screen overflow-hidden bg-[#08111f] text-white"
+        class="bg-brand-gradient-dark relative min-h-screen overflow-hidden text-white"
     >
-        <div class="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(59,130,246,0.28),_transparent_30%),radial-gradient(circle_at_top_right,_rgba(16,185,129,0.18),_transparent_24%),linear-gradient(180deg,_#08111f_0%,_#0b1728_55%,_#08111f_100%)]" />
-        <div class="absolute -left-20 top-24 h-72 w-72 rounded-full bg-cyan-400/15 blur-3xl" />
-        <div class="absolute -right-24 top-32 h-80 w-80 rounded-full bg-emerald-400/10 blur-3xl" />
+        <div class="bg-hex-pattern absolute inset-0 opacity-70" aria-hidden="true" />
+        <div class="absolute -left-20 top-24 h-72 w-72 rounded-full bg-[hsl(178_92%_34%)]/20 blur-3xl" aria-hidden="true" />
+        <div class="absolute -right-24 top-32 h-80 w-80 rounded-full bg-[hsl(230_26%_50%)]/25 blur-3xl" aria-hidden="true" />
         <div class="relative mx-auto flex min-h-screen w-full max-w-7xl flex-col px-6 py-6 lg:px-8">
             <header class="flex items-center justify-between gap-4 py-2 text-sm">
                 <div class="flex items-center gap-3">
-                    <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 shadow-[0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur">
-                        <span class="text-base font-bold tracking-[0.2em] text-cyan-300">ERP</span>
+                    <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-white shadow-lg shadow-black/20">
+                        <AppLogoIcon class="size-8" />
                     </div>
                     <div>
-                        <p class="font-semibold tracking-[0.22em] text-white/90">CAPSTONE ERP</p>
+                        <p class="font-[family-name:var(--font-display)] text-base font-semibold tracking-tight text-white">Skatra ERP</p>
                         <p class="text-white/55">Manufacturing, inventory, finance</p>
                     </div>
                 </div>
@@ -34,7 +28,7 @@ import { dashboard, login } from '@/routes';
                     <Link
                         v-if="$page.props.auth.user"
                         :href="dashboard()"
-                        class="rounded-full border border-white/15 bg-white/10 px-5 py-2 font-medium text-white/90 backdrop-blur transition hover:border-cyan-300/40 hover:bg-cyan-300/10"
+                        class="rounded-full border border-white/15 bg-white/10 px-5 py-2 font-medium text-white/90 backdrop-blur transition hover:border-[hsl(178_70%_60%)]/40 hover:bg-[hsl(178_70%_60%)]/10"
                     >
                         Dashboard
                     </Link>
@@ -51,12 +45,12 @@ import { dashboard, login } from '@/routes';
 
             <main class="grid flex-1 items-center gap-10 py-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14">
                 <section class="max-w-2xl">
-                    <div class="mb-5 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-4 py-2 text-sm text-cyan-100 backdrop-blur">
-                        <span class="h-2 w-2 rounded-full bg-cyan-300" />
+                    <div class="mb-5 inline-flex items-center gap-2 rounded-full border border-[hsl(178_70%_60%)]/20 bg-[hsl(178_70%_60%)]/10 px-4 py-2 text-sm text-[hsl(178_70%_88%)] backdrop-blur">
+                        <span class="h-2 w-2 rounded-full bg-[hsl(178_70%_60%)]" />
                         Sistem ERP terpadu untuk operasional yang lebih cepat dan rapi
                     </div>
 
-                    <h1 class="max-w-2xl text-5xl font-bold leading-[1.05] tracking-[-0.04em] text-white sm:text-6xl" style="font-family: 'Space Grotesk', sans-serif;">
+                    <h1 class="max-w-2xl text-5xl font-bold leading-[1.05] tracking-[-0.04em] text-white sm:text-6xl">
                         Satukan produksi, stok, pembelian, dan keuangan dalam satu dashboard.
                     </h1>
 
@@ -68,14 +62,14 @@ import { dashboard, login } from '@/routes';
                         <Link
                             v-if="$page.props.auth.user"
                             :href="dashboard()"
-                            class="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 font-semibold text-slate-950 transition hover:bg-cyan-100"
+                            class="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 font-semibold text-slate-950 transition hover:bg-[hsl(178_70%_88%)]"
                         >
                             Buka Dashboard
                         </Link>
                         <template v-else>
                             <Link
                                 :href="login()"
-                                class="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 font-semibold text-slate-950 transition hover:bg-cyan-100"
+                                class="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 font-semibold text-slate-950 transition hover:bg-[hsl(178_70%_88%)]"
                             >
                                 Masuk ke Sistem
                             </Link>
@@ -99,14 +93,14 @@ import { dashboard, login } from '@/routes';
                 </section>
 
                 <section class="relative">
-                    <div class="absolute inset-0 rounded-[2rem] bg-cyan-400/10 blur-2xl" />
-                    <div class="relative overflow-hidden rounded-[2rem] border border-white/10 bg-[#0d1b31]/95 p-5 shadow-[0_30px_120px_rgba(0,0,0,0.45)] backdrop-blur-xl">
+                    <div class="absolute inset-0 rounded-[2rem] bg-[hsl(178_92%_34%)]/10 blur-2xl" />
+                    <div class="relative overflow-hidden rounded-[2rem] border border-white/10 bg-[hsl(205_38%_12%)]/90 p-5 shadow-[0_30px_120px_rgba(0,0,0,0.45)] backdrop-blur-xl">
                         <div class="flex items-center justify-between border-b border-white/10 pb-4">
                             <div>
-                                <p class="text-sm font-medium text-cyan-200">Operational Command Center</p>
+                                <p class="text-sm font-medium text-[hsl(178_70%_75%)]">Operational Command Center</p>
                                 <p class="text-xs text-slate-400">Live overview of ERP activity</p>
                             </div>
-                            <div class="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-200">
+                            <div class="rounded-full border border-[hsl(230_45%_60%)]/20 bg-[hsl(230_45%_60%)]/10 px-3 py-1 text-xs font-semibold text-[hsl(230_60%_85%)]">
                                 All systems nominal
                             </div>
                         </div>
@@ -116,16 +110,16 @@ import { dashboard, login } from '@/routes';
                                 <div class="rounded-3xl border border-white/10 bg-white/5 p-5">
                                     <p class="text-sm text-slate-400">Manufacture Orders</p>
                                     <p class="mt-2 text-4xl font-bold text-white">128</p>
-                                    <p class="mt-2 text-sm text-emerald-300">+14% vs last week</p>
+                                    <p class="mt-2 text-sm text-[hsl(230_60%_78%)]">+14% vs last week</p>
                                 </div>
                                 <div class="rounded-3xl border border-white/10 bg-white/5 p-5">
                                     <p class="text-sm text-slate-400">Inventory Health</p>
                                     <p class="mt-2 text-4xl font-bold text-white">92%</p>
-                                    <p class="mt-2 text-sm text-cyan-300">Reorder alerts under control</p>
+                                    <p class="mt-2 text-sm text-[hsl(178_70%_60%)]">Reorder alerts under control</p>
                                 </div>
                             </div>
 
-                            <div class="rounded-3xl border border-white/10 bg-gradient-to-br from-cyan-400/15 via-white/5 to-emerald-400/10 p-5">
+                            <div class="rounded-3xl border border-white/10 bg-gradient-to-br from-[hsl(178_92%_34%)]/15 via-white/5 to-[hsl(230_45%_60%)]/10 p-5">
                                 <div class="flex items-center justify-between">
                                     <div>
                                         <p class="text-sm font-medium text-white">ERP Modules</p>
