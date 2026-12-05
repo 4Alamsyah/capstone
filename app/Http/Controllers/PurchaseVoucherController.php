@@ -217,35 +217,6 @@ class PurchaseVoucherController extends Controller
         ]);
     }
 
-    /**
-     * Printable Purchase Request (PR) form, matching the company's MASTER PURCHASE REQUEST template.
-     */
-    public function document(PurchaseVoucher $purchaseVoucher): \Symfony\Component\HttpFoundation\Response
-    {
-        $purchaseVoucher->loadMissing(['items.part', 'customerOrder.customer']);
-
-        $customer = $purchaseVoucher->customerOrder?->customer;
-
-        $pdf = Pdf::loadView('documents.purchase-request', [
-            'purchaseVoucher' => $purchaseVoucher,
-            'projectName' => $customer?->company_name ?: $customer?->name,
-            'logoDataUri' => $this->companyLogoDataUri(),
-        ])->setPaper('a4', 'portrait');
-
-        return $pdf->stream('PR-'.$purchaseVoucher->pv_number.'.pdf');
-    }
-
-    private function companyLogoDataUri(): ?string
-    {
-        $path = public_path('denki.png');
-
-        if (! is_file($path)) {
-            return null;
-        }
-
-        return 'data:image/png;base64,'.base64_encode((string) file_get_contents($path));
-    }
-
     public function submit(Request $request, PurchaseVoucher $purchaseVoucher): RedirectResponse
     {
         if ($purchaseVoucher->status !== PurchaseVoucher::STATUS_DRAFT) {
@@ -617,6 +588,35 @@ class PurchaseVoucherController extends Controller
         $purchaseVoucher->delete();
 
         return to_route('purchase.voucher.index')->with('success', 'Purchase Voucher berhasil dihapus.');
+    }
+
+    /**
+     * Printable Purchase Request (PR) form, matching the company's MASTER PURCHASE REQUEST template.
+     */
+    public function requestDocument(PurchaseVoucher $purchaseVoucher): \Symfony\Component\HttpFoundation\Response
+    {
+        $purchaseVoucher->loadMissing(['items.part', 'customerOrder.customer']);
+
+        $customer = $purchaseVoucher->customerOrder?->customer;
+
+        $pdf = Pdf::loadView('documents.purchase-request', [
+            'purchaseVoucher' => $purchaseVoucher,
+            'projectName' => $customer?->company_name ?: $customer?->name,
+            'logoDataUri' => $this->companyLogoDataUri(),
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->stream('PR-'.$purchaseVoucher->pv_number.'.pdf');
+    }
+
+    private function companyLogoDataUri(): ?string
+    {
+        $path = public_path('denki.png');
+
+        if (! is_file($path)) {
+            return null;
+        }
+
+        return 'data:image/png;base64,'.base64_encode((string) file_get_contents($path));
     }
 
     private function ensureApprover(Request $request): void

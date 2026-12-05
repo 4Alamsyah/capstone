@@ -268,7 +268,7 @@ const convertToPo = () => {
                         {{ statusLabels[String(purchaseVoucher.status)] ?? purchaseVoucher.status }}
                     </span>
                     <Button variant="outline" as-child>
-                        <a :href="`/purchase/voucher/${purchaseVoucher.id}/document`" target="_blank" rel="noopener">Print PR</a>
+                        <a :href="`/purchase/voucher/${purchaseVoucher.id}/request`" target="_blank" rel="noopener">Print PR</a>
                     </Button>
                     <Button variant="outline" as-child>
                         <Link href="/purchase/voucher">Back to List</Link>

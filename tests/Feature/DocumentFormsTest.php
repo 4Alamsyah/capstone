@@ -38,7 +38,7 @@ test('purchase voucher stores specification and brand, falling back to the part 
     $item = PurchaseVoucherItem::query()->firstOrFail();
     expect($item->specification)->toBe('M10 stainless')->and($item->brand)->toBe('Nachi');
 
-    pdfOf($this->actingAs($user)->get(route('purchase.voucher.document', $item->purchase_voucher_id)));
+    pdfOf($this->actingAs($user)->get(route('purchase.voucher.request-document', $item->purchase_voucher_id)));
 });
 
 test('purchase request print works for a voucher without any specification', function () {
@@ -47,7 +47,7 @@ test('purchase request print works for a voucher without any specification', fun
     $voucher = PurchaseVoucher::query()->create(['pv_number' => 'PV-T-1', 'status' => PurchaseVoucher::STATUS_DRAFT, 'source' => 'manual']);
     PurchaseVoucherItem::query()->create(['purchase_voucher_id' => $voucher->id, 'part_id' => $part->id, 'quantity' => 2, 'unit' => 'PCS', 'stock_on_hand' => 0]);
 
-    expect(pageCount(pdfOf($this->actingAs($user)->get(route('purchase.voucher.document', $voucher)))))->toBe(1);
+    expect(pageCount(pdfOf($this->actingAs($user)->get(route('purchase.voucher.request-document', $voucher)))))->toBe(1);
 });
 
 test('payment voucher prints from an AP payment and income voucher from an invoice payment', function () {
