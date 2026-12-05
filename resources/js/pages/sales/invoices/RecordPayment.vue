@@ -13,6 +13,10 @@ type InvoiceData = {
     invoice_number: string;
     currency_code: string;
     total_amount: string;
+    pph_label: string | null;
+    pph_rate: string;
+    pph_amount: string;
+    net_amount: string;
     amount_paid: string;
     balance_due: string;
 };
@@ -66,6 +70,14 @@ const submit = () => {
                     <div class="flex items-center justify-between">
                         <span class="text-muted-foreground">Total</span>
                         <span class="font-mono">{{ Number(invoice.total_amount).toLocaleString() }} {{ invoice.currency_code }}</span>
+                    </div>
+                    <div v-if="Number(invoice.pph_amount) > 0" class="flex items-center justify-between">
+                        <span class="text-muted-foreground">{{ invoice.pph_label }} ({{ Number(invoice.pph_rate) }}%) dipotong customer</span>
+                        <span class="font-mono">- {{ Number(invoice.pph_amount).toLocaleString() }} {{ invoice.currency_code }}</span>
+                    </div>
+                    <div v-if="Number(invoice.pph_amount) > 0" class="flex items-center justify-between">
+                        <span class="text-muted-foreground">Amount Due</span>
+                        <span class="font-mono">{{ Number(invoice.net_amount).toLocaleString() }} {{ invoice.currency_code }}</span>
                     </div>
                     <div class="flex items-center justify-between">
                         <span class="text-muted-foreground">Already Paid</span>

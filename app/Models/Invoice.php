@@ -32,6 +32,16 @@ class Invoice extends Model
     public const PAYMENT_APPROVAL_REJECTED = 3;
 
     /**
+     * DB defaults don't show up on a just-created in-memory model, so mirror them.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'pph_rate' => 0,
+        'pph_amount' => 0,
+    ];
+
+    /**
      * @var list<string>
      */
     protected $fillable = [
@@ -52,6 +62,9 @@ class Invoice extends Model
         'carrying_exchange_rate',
         'subtotal',
         'tax_amount',
+        'pph_type',
+        'pph_rate',
+        'pph_amount',
         'total_amount',
         'notes',
         'payment_approval_notes',
@@ -67,6 +80,8 @@ class Invoice extends Model
         'carrying_exchange_rate' => 'decimal:6',
         'subtotal' => 'decimal:2',
         'tax_amount' => 'decimal:2',
+        'pph_rate' => 'decimal:2',
+        'pph_amount' => 'decimal:2',
         'total_amount' => 'decimal:2',
         'payment_requested_at' => 'datetime',
         'payment_approved_at' => 'datetime',
@@ -92,6 +107,29 @@ class Invoice extends Model
     public function payments(): MorphMany
     {
         return $this->morphMany(Payment::class, 'payable');
+    }
+
+    /**
+     * Amount the customer actually pays: total minus the income tax (PPh) they
+     * withhold. This is what AR, payments and aging are measured against.
+     */
+    public function netAmount(): float
+    {
+        return round((float) $this->total_amount - (float) $this->pph_amount, 2);
+    }
+
+    /**
+     * PPh types selectable on a sales invoice, with the rates configured in
+     * Accounting > Tax Setting.
+     *
+     * @return array<string, array{label: string, rate: float}>
+     */
+    public static function pphOptions(): array
+    {
+        return [
+            'pph23' => ['label' => 'PPh 23', 'rate' => (float) AppSetting::get('pph23_rate', 2)],
+            'pph_final' => ['label' => 'PPh Final', 'rate' => (float) AppSetting::get('pph_final_rate', 1.7)],
+        ];
     }
 
     public static function generateNumber(): string

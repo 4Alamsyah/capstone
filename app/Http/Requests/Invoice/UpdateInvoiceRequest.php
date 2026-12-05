@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Invoice;
 
+use App\Models\Invoice;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -23,6 +24,7 @@ class UpdateInvoiceRequest extends FormRequest
             'invoice_date' => ['required', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:invoice_date'],
             'currency_code' => ['nullable', 'string', 'size:3', Rule::exists('currencies', 'code')],
+            'pph_type' => ['nullable', 'string', Rule::in(array_keys(Invoice::pphOptions()))],
             'notes' => ['nullable', 'string', 'max:1000'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.part_id' => ['nullable', 'integer', 'exists:parts,id'],
@@ -37,6 +39,12 @@ class UpdateInvoiceRequest extends FormRequest
         if ($this->input('currency_code') === '') {
             $this->merge([
                 'currency_code' => null,
+            ]);
+        }
+
+        if ($this->input('pph_type') === '') {
+            $this->merge([
+                'pph_type' => null,
             ]);
         }
     }

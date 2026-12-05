@@ -19,6 +19,8 @@ type PVItem = {
     part: Part;
     quantity: number;
     unit: string;
+    specification?: string | null;
+    brand?: string | null;
     stock_on_hand: number;
     remarks?: string;
     is_purchasable: boolean;
@@ -134,7 +136,8 @@ const convertForm = useForm({
     // came from a quotation - saves re-typing it on the PV -> PO handoff.
     quo_no: props.purchaseVoucher.customer_order?.quotation_number ?? '',
     term_payment: props.purchaseVoucher.customer_order?.payment_terms ?? '',
-    notes: '',
+    // Pre-filled from this voucher's approval notes so they carry over to the PO.
+    notes: props.purchaseVoucher.approval_notes ?? '',
     lines: [] as Array<{ purchase_voucher_item_id: number; unit_price: number; remarks: string }>,
 });
 
@@ -238,6 +241,7 @@ const approve = () => {
 const reject = () => {
     if (!approvalForm.approval_notes.trim()) {
         window.alert('Masukkan alasan rejection');
+
         return;
     }
 
@@ -257,6 +261,7 @@ const prepareConvertForm = () => {
 const convertToPo = () => {
     if (!convertForm.supplier_id) {
         window.alert('Pilih supplier');
+
         return;
     }
 
@@ -264,11 +269,13 @@ const convertToPo = () => {
 
     if (selectedItems.some((item) => !item.is_purchasable)) {
         window.alert('Ada item yang merupakan part manufacture (punya BOM aktif) dan tidak boleh dibuatkan PO. Batalkan pilihannya terlebih dahulu.');
+
         return;
     }
 
     if (selectedItems.some((item) => !unitPrices.value[item.id] || unitPrices.value[item.id] <= 0)) {
         window.alert('Isi harga satuan untuk semua item yang dipilih.');
+
         return;
     }
 
@@ -303,6 +310,9 @@ const convertToPo = () => {
                         >
                             Print PDF
                         </a>
+                    </Button>
+                    <Button variant="outline" as-child>
+                        <a :href="`/purchase/voucher/${purchaseVoucher.id}/document`" target="_blank" rel="noopener">Print PR</a>
                     </Button>
                     <Button variant="outline" as-child>
                         <Link href="/purchase/voucher">Back to List</Link>
@@ -487,6 +497,8 @@ const convertToPo = () => {
                                 <th class="py-2 pr-3">Part</th>
                                 <th class="py-2 pr-3 text-right">Quantity</th>
                                 <th class="py-2 pr-3 text-center">Unit</th>
+                                <th class="py-2 pr-3">Specification</th>
+                                <th class="py-2 pr-3">Brand</th>
                                 <th class="py-2 pr-3 text-right">Stock on Hand</th>
                                 <th class="py-2 pr-3">Purchase Price (dari Part)</th>
                                 <th class="py-2 pr-3">Remarks</th>
@@ -511,6 +523,8 @@ const convertToPo = () => {
                                 </td>
                                 <td class="py-2 pr-3 text-right font-mono">{{ formatQty(item.quantity) }}</td>
                                 <td class="py-2 pr-3 text-center">{{ item.unit }}</td>
+                                <td class="py-2 pr-3 text-xs text-muted-foreground">{{ item.specification || '-' }}</td>
+                                <td class="py-2 pr-3 text-xs text-muted-foreground">{{ item.brand || '-' }}</td>
                                 <td class="py-2 pr-3 text-right font-mono text-muted-foreground">{{ item.stock_on_hand }}</td>
                                 <td class="py-2 pr-3">
                                     <ul v-if="item.supplier_prices.length" class="space-y-0.5">

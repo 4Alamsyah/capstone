@@ -10,7 +10,7 @@ class PurchaseVoucherItem extends Model
 {
     protected $fillable = [
         'purchase_voucher_id', 'part_id',
-        'quantity', 'unit', 'stock_on_hand', 'remarks',
+        'quantity', 'unit', 'specification', 'brand', 'stock_on_hand', 'remarks',
     ];
 
     protected $casts = [

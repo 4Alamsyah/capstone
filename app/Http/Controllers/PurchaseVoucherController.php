@@ -119,6 +119,8 @@ class PurchaseVoucherController extends Controller
                     'part_id' => $part->id,
                     'quantity' => $line['quantity'],
                     'unit' => $line['unit'] ?? 'PCS',
+                    'specification' => $line['specification'] ?? null,
+                    'brand' => $line['brand'] ?? null,
                     'stock_on_hand' => $totalStock,
                     'remarks' => $line['remarks'] ?? null,
                 ]);
@@ -185,6 +187,8 @@ class PurchaseVoucherController extends Controller
                     ],
                     'quantity' => (float) $item->quantity,
                     'unit' => $item->unit,
+                    'specification' => $item->specification ?: $item->part->description,
+                    'brand' => $item->brand,
                     'stock_on_hand' => (float) $item->stock_on_hand,
                     'remarks' => $item->remarks,
                     'is_purchasable' => $item->part->category === Part::CATEGORY_PURCHASE && $item->part->boms->isEmpty(),
@@ -222,10 +226,22 @@ class PurchaseVoucherController extends Controller
         ]);
     }
 
-    /**
-     * Stream a printable PDF of an approved purchase voucher.
-     */
     public function document(PurchaseVoucher $purchaseVoucher): \Symfony\Component\HttpFoundation\Response
+    {
+        $purchaseVoucher->loadMissing(['items.part', 'customerOrder.customer']);
+
+        $customer = $purchaseVoucher->customerOrder?->customer;
+
+        $pdf = Pdf::loadView('documents.purchase-request', [
+            'purchaseVoucher' => $purchaseVoucher,
+            'projectName' => $customer?->company_name ?: $customer?->name,
+            'logoDataUri' => $this->companyLogoDataUri(),
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->stream('PR-'.$purchaseVoucher->pv_number.'.pdf');
+    }
+
+    public function print(PurchaseVoucher $purchaseVoucher): \Symfony\Component\HttpFoundation\Response
     {
         abort_unless(
             $purchaseVoucher->canPrint(),
@@ -278,11 +294,22 @@ class PurchaseVoucherController extends Controller
                 'paid_to' => $supplier
                     ? $supplier->name
                     : trim($validated['paid_to']),
-                'chart_of_account_id' => $validated['chart_of_account_id']??null,
+                'chart_of_account_id' => $validated['chart_of_account_id'] ?? null,
             ]);
         });
 
         return back()->with('success', 'Payment Information berhasil disimpan.');
+    }
+
+    private function companyLogoDataUri(): ?string
+    {
+        $path = public_path('denki.png');
+
+        if (! is_file($path)) {
+            return null;
+        }
+
+        return 'data:image/png;base64,'.base64_encode((string) file_get_contents($path));
     }
 
     public function submit(Request $request, PurchaseVoucher $purchaseVoucher): RedirectResponse

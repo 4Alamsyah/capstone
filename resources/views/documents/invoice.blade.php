@@ -367,6 +367,18 @@
                             <td class="currency">{{ $invoice->currency_code }}</td>
                             <td class="value">{{ number_format((float) $invoice->total_amount, 2, '.', ',') }}</td>
                         </tr>
+                        @if ((float) $invoice->pph_amount > 0)
+                            <tr>
+                                <td class="label">{{ strtoupper(\App\Models\Invoice::pphOptions()[$invoice->pph_type]['label'] ?? 'PPH') }} ({{ rtrim(rtrim(number_format((float) $invoice->pph_rate, 2, '.', ''), '0'), '.') }}%)</td>
+                                <td class="currency">{{ $invoice->currency_code }}</td>
+                                <td class="value">- {{ number_format((float) $invoice->pph_amount, 2, '.', ',') }}</td>
+                            </tr>
+                            <tr>
+                                <td class="label">AMOUNT DUE</td>
+                                <td class="currency">{{ $invoice->currency_code }}</td>
+                                <td class="value">{{ number_format($invoice->netAmount(), 2, '.', ',') }}</td>
+                            </tr>
+                        @endif
                     </table>
                 </td>
             </tr>

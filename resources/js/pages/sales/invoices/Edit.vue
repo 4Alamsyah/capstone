@@ -57,6 +57,7 @@ type InvoiceData = {
     invoice_date: string | null;
     due_date: string | null;
     currency_code: string;
+    pph_type: string | null;
     notes: string | null;
     lines: InvoiceLine[];
 };
@@ -69,6 +70,7 @@ type Props = {
     defaultCurrency: string;
     currencies: CurrencyOption[];
     taxRate: number;
+    pphOptions: Record<string, { label: string; rate: number }>;
 };
 
 const props = defineProps<Props>();
@@ -85,6 +87,7 @@ const form = useForm({
     invoice_date: props.invoice.invoice_date ?? '',
     due_date: props.invoice.due_date ?? '',
     currency_code: props.invoice.currency_code ?? '',
+    pph_type: props.invoice.pph_type ?? '',
     notes: props.invoice.notes ?? '',
     lines: props.invoice.lines.length
         ? props.invoice.lines.map((line) => ({
@@ -143,6 +146,7 @@ const choosePart = (index: number) => {
     }
 
     line.unit_price = selectedPart.selling_price.toString();
+
     if (!line.description) {
         line.description = `${selectedPart.part_number} - ${selectedPart.name}`;
     }
@@ -195,6 +199,12 @@ const taxAmount = computed(() => {
 
 const grandTotal = computed(() => {
     return subtotal.value + taxAmount.value;
+});
+
+const selectedPph = computed(() => (form.pph_type ? props.pphOptions[form.pph_type] : undefined));
+
+const pphAmount = computed(() => {
+    return selectedPph.value ? subtotal.value * (selectedPph.value.rate / 100) : 0;
 });
 
 const submit = () => {
@@ -291,6 +301,25 @@ const submit = () => {
                                 <Link href="/accounting/tax-setting" class="underline">Tax Setting</Link>.
                             </p>
                         </div>
+
+                        <div class="grid gap-2">
+                            <Label for="pph_type">PPh (dipotong customer)</Label>
+                            <select
+                                id="pph_type"
+                                v-model="form.pph_type"
+                                class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            >
+                                <option value="">Tanpa PPh</option>
+                                <option v-for="(option, key) in props.pphOptions" :key="key" :value="key">
+                                    {{ option.label }} ({{ option.rate }}%)
+                                </option>
+                            </select>
+                            <InputError :message="form.errors.pph_type" />
+                            <p class="text-xs text-muted-foreground">
+                                Dihitung dari subtotal sebelum pajak. Tarif diatur di
+                                <Link href="/accounting/tax-setting" class="underline">Tax Setting</Link>.
+                            </p>
+                        </div>
                     </div>
 
                     <div class="rounded-md border border-sidebar-border/70 p-3">
@@ -376,6 +405,14 @@ const submit = () => {
                         <div class="flex items-center justify-between border-t border-sidebar-border/70 pt-2 font-semibold">
                             <span>Total</span>
                             <span class="font-mono">{{ Number(grandTotal).toLocaleString() }} {{ form.currency_code || props.defaultCurrency }}</span>
+                        </div>
+                        <div v-if="pphAmount > 0" class="flex items-center justify-between py-1">
+                            <span class="text-muted-foreground">{{ selectedPph?.label }} ({{ selectedPph?.rate }}%)</span>
+                            <span class="font-mono">- {{ Number(pphAmount).toLocaleString() }} {{ form.currency_code || props.defaultCurrency }}</span>
+                        </div>
+                        <div v-if="pphAmount > 0" class="flex items-center justify-between border-t border-sidebar-border/70 pt-2 font-semibold">
+                            <span>Amount Due</span>
+                            <span class="font-mono">{{ Number(grandTotal - pphAmount).toLocaleString() }} {{ form.currency_code || props.defaultCurrency }}</span>
                         </div>
                     </div>
 

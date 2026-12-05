@@ -21,6 +21,7 @@ type Mapping = {
     gl_sales_revenue_account_id: number | null;
     gl_sales_tax_payable_account_id: number | null;
     gl_cash_bank_account_id: number | null;
+    gl_pph_prepaid_account_id: number | null;
     gl_ap_account_id: number | null;
     gl_purchase_expense_account_id: number | null;
     gl_purchase_tax_input_account_id: number | null;
@@ -48,6 +49,7 @@ const form = useForm({
     gl_sales_revenue_account_id: (props.mapping.gl_sales_revenue_account_id ?? '') as unknown as number,
     gl_sales_tax_payable_account_id: (props.mapping.gl_sales_tax_payable_account_id ?? '') as unknown as number,
     gl_cash_bank_account_id: (props.mapping.gl_cash_bank_account_id ?? '') as unknown as number,
+    gl_pph_prepaid_account_id: (props.mapping.gl_pph_prepaid_account_id ?? '') as unknown as number,
     gl_ap_account_id: (props.mapping.gl_ap_account_id ?? '') as unknown as number,
     gl_purchase_expense_account_id: (props.mapping.gl_purchase_expense_account_id ?? '') as unknown as number,
     gl_purchase_tax_input_account_id: (props.mapping.gl_purchase_tax_input_account_id ?? '') as unknown as number,
@@ -141,6 +143,22 @@ const submit = () => {
                         </select>
                         <InputError :message="form.errors.gl_cash_bank_account_id" />
                         <p class="text-xs text-muted-foreground">{{ t('accounting.gl_setting.cash_bank_hint') }}</p>
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="gl_pph_prepaid_account_id">{{ t('accounting.gl_setting.pph_prepaid_label') }}</Label>
+                        <select
+                            id="gl_pph_prepaid_account_id"
+                            v-model="form.gl_pph_prepaid_account_id"
+                            class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        >
+                            <option value="">{{ t('accounting.gl_setting.select_account_option') }}</option>
+                            <option v-for="account in accounts" :key="account.id" :value="account.id">
+                                {{ account.code }} - {{ account.name }}
+                            </option>
+                        </select>
+                        <InputError :message="form.errors.gl_pph_prepaid_account_id" />
+                        <p class="text-xs text-muted-foreground">{{ t('accounting.gl_setting.pph_prepaid_hint') }}</p>
                     </div>
 
                     <div class="border-t border-sidebar-border/70 pt-4">

@@ -19,15 +19,12 @@ use App\Models\JournalLine;
 use App\Models\Part;
 use App\Models\Payment;
 use App\Models\User;
-use App\Mail\InvoiceSentMail;
 use App\Support\AccountingAuditLogger;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -40,7 +37,7 @@ class InvoiceController extends Controller
         $status = $request->integer('status');
 
         $invoices = Invoice::query()
-            ->with(['customer:id,name', 'customerOrder:id,co_number', 'items.part:id,part_number,name'])
+            ->with(['customer:id,name', 'customerOrder:id,co_number', 'items.part:id,part_number,name', 'payments:id,payable_type,payable_id,payment_number,payment_date,amount'])
             ->withSum('payments as amount_paid', 'amount')
             ->when($search !== '', function ($builder) use ($search): void {
                 $builder->where(function ($inner) use ($search): void {
@@ -76,9 +73,20 @@ class InvoiceController extends Controller
                     'currency_code' => $invoice->currency_code,
                     'subtotal' => (string) $invoice->subtotal,
                     'tax_amount' => (string) $invoice->tax_amount,
+                    'pph_type' => $invoice->pph_type,
+                    'pph_label' => $invoice->pph_type ? (Invoice::pphOptions()[$invoice->pph_type]['label'] ?? null) : null,
+                    'pph_rate' => (string) $invoice->pph_rate,
+                    'pph_amount' => (string) $invoice->pph_amount,
                     'total_amount' => (string) $invoice->total_amount,
+                    'net_amount' => (string) $invoice->netAmount(),
                     'amount_paid' => (string) $amountPaid,
-                    'balance_due' => (string) ((float) $invoice->total_amount - $amountPaid),
+                    'balance_due' => (string) ($invoice->netAmount() - $amountPaid),
+                    'payments' => $invoice->payments->map(fn (Payment $payment): array => [
+                        'id' => $payment->id,
+                        'payment_number' => $payment->payment_number,
+                        'payment_date' => $payment->payment_date?->format('Y-m-d'),
+                        'amount' => (string) $payment->amount,
+                    ])->values(),
                     'customer' => [
                         'id' => $invoice->customer?->id,
                         'name' => $invoice->customer?->name,
@@ -124,6 +132,7 @@ class InvoiceController extends Controller
             'nextInvoiceNumber' => Invoice::generateNumber(),
             'defaultCurrency' => (string) AppSetting::get('default_currency_code', 'IDR'),
             'taxRate' => $this->taxRate(),
+            'pphOptions' => Invoice::pphOptions(),
             'currencies' => Currency::query()
                 ->where('is_active', true)
                 ->orderBy('code')
@@ -190,6 +199,7 @@ class InvoiceController extends Controller
                 'invoice_date' => $invoice->invoice_date?->format('Y-m-d'),
                 'due_date' => $invoice->due_date?->format('Y-m-d'),
                 'currency_code' => $invoice->currency_code,
+                'pph_type' => $invoice->pph_type,
                 'notes' => $invoice->notes,
                 'lines' => $invoice->items->map(fn (InvoiceItem $item): array => [
                     'part_id' => $item->part_id,
@@ -200,6 +210,7 @@ class InvoiceController extends Controller
             ],
             'defaultCurrency' => (string) AppSetting::get('default_currency_code', 'IDR'),
             'taxRate' => $this->taxRate(),
+            'pphOptions' => Invoice::pphOptions(),
             'currencies' => Currency::query()
                 ->where('is_active', true)
                 ->orderBy('code')
@@ -300,10 +311,14 @@ class InvoiceController extends Controller
             }
 
             $taxAmount = round($subtotal * $this->taxRate() / 100, 2);
+            $pph = $this->calculatePph($subtotal, $validated['pph_type'] ?? null);
 
             $invoice->update([
                 'subtotal' => $subtotal,
                 'tax_amount' => $taxAmount,
+                'pph_type' => $pph['type'],
+                'pph_rate' => $pph['rate'],
+                'pph_amount' => $pph['amount'],
                 'total_amount' => $subtotal + $taxAmount,
             ]);
         });
@@ -363,10 +378,14 @@ class InvoiceController extends Controller
             }
 
             $taxAmount = round($subtotal * $this->taxRate() / 100, 2);
+            $pph = $this->calculatePph($subtotal, $validated['pph_type'] ?? null);
 
             $invoice->update([
                 'subtotal' => $subtotal,
                 'tax_amount' => $taxAmount,
+                'pph_type' => $pph['type'],
+                'pph_rate' => $pph['rate'],
+                'pph_amount' => $pph['amount'],
                 'total_amount' => $subtotal + $taxAmount,
             ]);
         });
@@ -383,11 +402,9 @@ class InvoiceController extends Controller
     {
         if ($invoice->status !== Invoice::STATUS_DRAFT) {
             throw ValidationException::withMessages([
-                'invoice' => 'Invoice hanya bisa dikirim dari status Draft.',
+                'invoice' => 'Invoice hanya bisa diposting dari status Draft.',
             ]);
         }
-
-        $invoice->loadMissing('customer:id,name,email');
 
         DB::transaction(function () use ($invoice): void {
             $this->postInvoiceBillingToGl($invoice);
@@ -399,26 +416,7 @@ class InvoiceController extends Controller
             AccountingAuditLogger::record('Invoice sent / AR posted', $invoice, $invoice->invoice_number);
         });
 
-        $customerEmail = $invoice->customer?->email;
-
-        if (! $customerEmail) {
-            return back()->with('success', 'Invoice berhasil dikirim dan AR sudah tercatat di jurnal.')
-                ->with('warning', 'Email tidak terkirim: customer belum punya alamat email.');
-        }
-
-        try {
-            Mail::to($customerEmail)->send(new InvoiceSentMail($invoice));
-        } catch (\Throwable $e) {
-            Log::error('Failed to send invoice email', [
-                'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
-            ]);
-
-            return back()->with('success', 'Invoice berhasil dikirim dan AR sudah tercatat di jurnal.')
-                ->with('warning', 'Gagal mengirim email invoice ke customer. Cek konfigurasi mail server.');
-        }
-
-        return back()->with('success', 'Invoice berhasil dikirim, AR sudah tercatat di jurnal, dan email terkirim ke ' . $customerEmail . '.');
+        return back()->with('success', 'Invoice berhasil diposting dan AR sudah tercatat di jurnal.');
     }
 
     /**
@@ -504,8 +502,12 @@ class InvoiceController extends Controller
                 'invoice_number' => $invoice->invoice_number,
                 'currency_code' => $invoice->currency_code,
                 'total_amount' => (string) $invoice->total_amount,
+                'pph_label' => $invoice->pph_type ? (Invoice::pphOptions()[$invoice->pph_type]['label'] ?? null) : null,
+                'pph_rate' => (string) $invoice->pph_rate,
+                'pph_amount' => (string) $invoice->pph_amount,
+                'net_amount' => (string) $invoice->netAmount(),
                 'amount_paid' => (string) $amountPaid,
-                'balance_due' => (string) ((float) $invoice->total_amount - $amountPaid),
+                'balance_due' => (string) ($invoice->netAmount() - $amountPaid),
             ],
             'paymentMethods' => Payment::methodLabels(),
         ]);
@@ -531,7 +533,7 @@ class InvoiceController extends Controller
 
         $validated = $request->validated();
         $amountPaidSoFar = (float) $invoice->payments()->sum('amount');
-        $balanceDue = (float) $invoice->total_amount - $amountPaidSoFar;
+        $balanceDue = $invoice->netAmount() - $amountPaidSoFar;
 
         if ((float) $validated['amount'] > $balanceDue + 0.01) {
             throw ValidationException::withMessages([
@@ -555,7 +557,7 @@ class InvoiceController extends Controller
             $this->postPaymentToGl($payment, $invoice);
 
             $newAmountPaid = $amountPaidSoFar + (float) $validated['amount'];
-            $isFullyPaid = $newAmountPaid >= (float) $invoice->total_amount - 0.01;
+            $isFullyPaid = $newAmountPaid >= $invoice->netAmount() - 0.01;
 
             $invoice->update([
                 'status' => $isFullyPaid ? Invoice::STATUS_PAID : Invoice::STATUS_PARTIALLY_PAID,
@@ -622,8 +624,31 @@ class InvoiceController extends Controller
     }
 
     /**
+     * Income tax (PPh) the customer withholds, on the subtotal before VAT. The
+     * rate is snapshotted so later changes in Tax Setting don't alter this invoice.
+     *
+     * @return array{type: ?string, rate: float, amount: float}
+     */
+    private function calculatePph(float $subtotal, ?string $type): array
+    {
+        $option = $type ? (Invoice::pphOptions()[$type] ?? null) : null;
+
+        if (! $option) {
+            return ['type' => null, 'rate' => 0.0, 'amount' => 0.0];
+        }
+
+        return [
+            'type' => $type,
+            'rate' => $option['rate'],
+            'amount' => round($subtotal * $option['rate'] / 100, 2),
+        ];
+    }
+
+    /**
      * Post the AR billing entry when an invoice is sent: DR Accounts Receivable,
-     * CR Sales Revenue (+ CR Sales Tax Payable if tax_amount > 0). Amounts are
+     * CR Sales Revenue (+ CR Sales Tax Payable if tax_amount > 0). When the
+     * customer withholds PPh, AR is reduced by it and DR Prepaid Income Tax
+     * takes its place. Amounts are
      * converted from the invoice's currency to the base currency using the
      * exchange rate as of the invoice date; that rate becomes the invoice's
      * carrying rate for future realized gain/loss and FX revaluation.
@@ -653,7 +678,10 @@ class InvoiceController extends Controller
 
         $baseSubtotal = round((float) $invoice->subtotal * $rate, 2);
         $baseTax = round((float) $invoice->tax_amount * $rate, 2);
+        $basePph = round((float) $invoice->pph_amount * $rate, 2);
         $baseTotal = $baseSubtotal + $baseTax;
+        // AR is what the customer actually pays; the PPh they withhold goes to prepaid tax.
+        $baseReceivable = $baseTotal - $basePph;
 
         $fxNote = $rate !== 1.0 ? ' (' . $invoice->currency_code . ' @ ' . $rate . ')' : '';
 
@@ -670,9 +698,27 @@ class InvoiceController extends Controller
             'journal_entry_id' => $entry->id,
             'chart_of_account_id' => $arAccountId,
             'line_type' => 'debit',
-            'amount' => $baseTotal,
+            'amount' => $baseReceivable,
             'description' => 'Invoice ' . $invoice->invoice_number,
         ]);
+
+        if ($basePph > 0) {
+            $pphPrepaidAccountId = (int) AppSetting::get('gl_pph_prepaid_account_id');
+
+            if (! $pphPrepaidAccountId) {
+                throw ValidationException::withMessages([
+                    'invoice' => 'GL Account Mapping untuk PPh Dibayar di Muka belum diatur. Buka dulu di Accounting > GL Setting.',
+                ]);
+            }
+
+            JournalLine::query()->create([
+                'journal_entry_id' => $entry->id,
+                'chart_of_account_id' => $pphPrepaidAccountId,
+                'line_type' => 'debit',
+                'amount' => $basePph,
+                'description' => 'Invoice ' . $invoice->invoice_number . ' (PPh withheld)',
+            ]);
+        }
 
         JournalLine::query()->create([
             'journal_entry_id' => $entry->id,

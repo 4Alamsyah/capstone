@@ -21,7 +21,7 @@ class ArAgingController extends Controller
             ->get()
             ->map(function (Invoice $invoice) use ($today): array {
                 $amountPaid = (float) ($invoice->amount_paid ?? 0);
-                $balanceDue = (float) $invoice->total_amount - $amountPaid;
+                $balanceDue = $invoice->netAmount() - $amountPaid;
                 $dueDate = $invoice->due_date ?? $invoice->invoice_date;
                 $daysOverdue = ($dueDate && $dueDate->lt($today)) ? (int) $dueDate->diffInDays($today) : 0;
 
@@ -32,7 +32,7 @@ class ArAgingController extends Controller
                     'invoice_date' => $invoice->invoice_date?->format('Y-m-d'),
                     'due_date' => $invoice->due_date?->format('Y-m-d'),
                     'currency_code' => $invoice->currency_code,
-                    'total_amount' => (string) $invoice->total_amount,
+                    'total_amount' => (string) $invoice->netAmount(),
                     'amount_paid' => (string) $amountPaid,
                     'balance_due' => (string) $balanceDue,
                     'days_overdue' => $daysOverdue,

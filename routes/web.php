@@ -22,6 +22,8 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PartController;
+use App\Http\Controllers\PaymentVoucherController;
+use App\Http\Controllers\ProjectProgressController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\PurchaseVoucherController;
 use App\Http\Controllers\QuotationController;
@@ -111,6 +113,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/work-orders/{workOrder}', [WorkOrderController::class, 'update'])->middleware('permission:module.manufacturing.work_orders,edit')->name('work-orders.update');
     Route::delete('/work-orders/{workOrder}', [WorkOrderController::class, 'destroy'])->middleware('permission:module.manufacturing.work_orders,full')->name('work-orders.destroy');
 
+    Route::get('/projects', [ProjectProgressController::class, 'index'])->middleware('permission:module.manufacturing.work_orders')->name('projects.index');
+    Route::get('/projects/{projectCode}', [ProjectProgressController::class, 'show'])->where('projectCode', '[^/]+')->middleware('permission:module.manufacturing.work_orders')->name('projects.show');
+    Route::post('/projects/{projectCode}/progress', [ProjectProgressController::class, 'store'])->where('projectCode', '[^/]+')->middleware('permission:module.manufacturing.work_orders,edit')->name('projects.progress.store');
+
     Route::prefix('sales')->group(function () {
         Route::get('/customers', [CustomerController::class, 'index'])->middleware('permission:module.sales.customers')->name('sales.customers.index');
         Route::post('/customers', [CustomerController::class, 'store'])->middleware('permission:module.sales.customers,full')->name('sales.customers.store');
@@ -157,6 +163,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('permission:approve.invoice_payment')
             ->name('sales.invoices.record-payment.store');
         Route::get('/invoices/{invoice}/document', [InvoiceController::class, 'document'])->middleware('permission:module.sales.invoices')->name('sales.invoices.document');
+        Route::get('/invoices/payments/{payment}/voucher', [PaymentVoucherController::class, 'income'])->middleware('permission:module.sales.invoices')->name('sales.invoices.payments.voucher');
     });
 
     Route::prefix('purchase')->group(function () {
@@ -186,8 +193,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/voucher', [PurchaseVoucherController::class, 'index'])->middleware('permission:module.purchase.vouchers')->name('purchase.voucher.index');
         Route::get('/voucher/create', [PurchaseVoucherController::class, 'create'])->middleware('permission:module.purchase.vouchers')->name('purchase.voucher.create');
         Route::post('/voucher', [PurchaseVoucherController::class, 'store'])->middleware('permission:module.purchase.vouchers,full')->name('purchase.voucher.store');
+        Route::get('/voucher/{purchaseVoucher}/document', [PurchaseVoucherController::class, 'document'])->middleware('permission:module.purchase.vouchers')->name('purchase.voucher.document');
         Route::get('/voucher/{purchaseVoucher}', [PurchaseVoucherController::class, 'show'])->middleware('permission:module.purchase.vouchers')->name('purchase.voucher.show');
-        Route::get('/voucher/{purchaseVoucher}/print', [PurchaseVoucherController::class, 'document'])->middleware('permission:module.purchase.vouchers')->name('purchase.voucher.print');
+        Route::get('/voucher/{purchaseVoucher}/print', [PurchaseVoucherController::class, 'print'])->middleware('permission:module.purchase.vouchers')->name('purchase.voucher.print');
         Route::patch('/voucher/{purchaseVoucher}/payment-information', [PurchaseVoucherController::class, 'updatePaymentInformation'])->middleware('permission:module.purchase.vouchers,edit')->name('purchase.voucher.payment-information.update');
         Route::post('/voucher/{purchaseVoucher}/submit', [PurchaseVoucherController::class, 'submit'])->middleware('permission:module.purchase.vouchers,edit')->name('purchase.voucher.submit');
         Route::post('/voucher/{purchaseVoucher}/approve', [PurchaseVoucherController::class, 'approve'])
@@ -213,6 +221,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/ap/invoices/{apInvoice}/reject', [ApInvoiceController::class, 'reject'])
             ->middleware('permission:approve.ap_invoice')
             ->name('purchase.ap.invoices.reject');
+        Route::get('/ap/invoices/payments/{payment}/voucher', [PaymentVoucherController::class, 'payment'])->middleware('permission:module.purchase.ap_invoices')->name('purchase.ap.invoices.payments.voucher');
         Route::get('/ap/invoices/{apInvoice}/record-payment', [ApInvoiceController::class, 'newPayment'])->middleware('permission:module.purchase.ap_invoices')->name('purchase.ap.invoices.record-payment.form');
         Route::post('/ap/invoices/{apInvoice}/record-payment', [ApInvoiceController::class, 'recordPayment'])->middleware('permission:module.purchase.ap_invoices,edit')->name('purchase.ap.invoices.record-payment.store');
     });

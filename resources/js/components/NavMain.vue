@@ -40,7 +40,7 @@ const isItemActive = (item: NavItem): boolean => {
 
 <template>
     <SidebarGroup class="px-2 py-0">
-        <SidebarGroupLabel>Platform</SidebarGroupLabel>
+        <SidebarGroupLabel class="text-[11px] font-semibold tracking-wider uppercase text-sidebar-foreground/50">Menu</SidebarGroupLabel>
         <SidebarMenu>
             <SidebarMenuItem v-for="item in items" :key="item.title">
                 <Collapsible v-if="item.items?.length" as-child :default-open="isItemActive(item)" class="group/collapsible">
