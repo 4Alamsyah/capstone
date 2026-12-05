@@ -21,7 +21,7 @@ type Props = {
     status?: string;
 };
 
-const props = defineProps<Props>();
+defineProps<Props>();
 
 const breadcrumbItems: BreadcrumbItem[] = [
     { title: 'QC Reject Reasons', href: '/settings/general/qc-reject-reasons' },

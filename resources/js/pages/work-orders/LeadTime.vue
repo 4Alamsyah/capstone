@@ -97,7 +97,7 @@ const paginationText = computed(() => {
     return `Showing ${props.pagination.from}-${props.pagination.to} of ${props.pagination.total} manufacture orders`;
 });
 
-const barWidthPercent = (workOrder: LeadTimeWorkOrder): number => {
+const barWidthPercent = (): number => {
     // Keep bars visible even for short durations.
     return Math.max(8, 100);
 };
@@ -222,7 +222,7 @@ const percentageBarColor = (pct: number): string => {
                                     <div class="relative h-10 rounded-md bg-sidebar-border/30">
                                         <div
                                             class="absolute left-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-primary/80"
-                                            :style="{ width: `${barWidthPercent(workOrder)}%` }"
+                                            :style="{ width: `${barWidthPercent()}%` }"
                                         />
 
                                         <div
