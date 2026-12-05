@@ -11,6 +11,8 @@ import type { BreadcrumbItem } from '@/types';
 
 type Props = {
     taxRate: number;
+    pph23Rate: number;
+    pphFinalRate: number;
     status?: string;
 };
 
@@ -24,6 +26,8 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const form = useForm({
     tax_rate: String(props.taxRate),
+    pph23_rate: String(props.pph23Rate),
+    pph_final_rate: String(props.pphFinalRate),
 });
 
 const submit = () => {
@@ -56,6 +60,21 @@ const submit = () => {
                         <InputError :message="form.errors.tax_rate" />
                         <p class="text-xs text-muted-foreground">
                             {{ t('accounting.tax_setting.tax_rate_hint') }}
+                        </p>
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="pph23_rate">{{ t('accounting.tax_setting.pph23_label') }}</Label>
+                        <Input id="pph23_rate" v-model="form.pph23_rate" type="number" min="0" max="100" step="any" />
+                        <InputError :message="form.errors.pph23_rate" />
+                    </div>
+
+                    <div class="grid gap-2">
+                        <Label for="pph_final_rate">{{ t('accounting.tax_setting.pph_final_label') }}</Label>
+                        <Input id="pph_final_rate" v-model="form.pph_final_rate" type="number" min="0" max="100" step="any" />
+                        <InputError :message="form.errors.pph_final_rate" />
+                        <p class="text-xs text-muted-foreground">
+                            {{ t('accounting.tax_setting.pph_hint') }}
                         </p>
                     </div>
 

@@ -91,6 +91,30 @@ class PurchaseOrder extends Model
         return $this->hasMany(PurchaseOrderItem::class);
     }
 
+    /**
+     * Text for the "Comment" box on the printed PO: the PO's own approval notes,
+     * falling back to the approval notes of the Purchase Voucher it was made from.
+     */
+    public function commentText(): string
+    {
+        $own = trim((string) $this->approval_notes);
+
+        if ($own !== '') {
+            return $own;
+        }
+
+        $this->loadMissing('items.purchaseVoucherItem.purchaseVoucher');
+
+        $voucherNotes = $this->items
+            ->map(fn (PurchaseOrderItem $item): string => trim((string) $item->purchaseVoucherItem?->purchaseVoucher?->approval_notes))
+            ->filter()
+            ->unique()
+            ->implode("
+");
+
+        return $voucherNotes;
+    }
+
     public function arrivals(): HasMany
     {
         return $this->hasMany(PurchaseArrival::class);

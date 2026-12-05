@@ -22,6 +22,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PartController;
+use App\Http\Controllers\ProjectProgressController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\PurchaseVoucherController;
 use App\Http\Controllers\QuotationController;
@@ -110,6 +111,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/work-orders/{workOrder}', [WorkOrderController::class, 'show'])->middleware('permission:module.manufacturing.work_orders')->name('work-orders.show');
     Route::put('/work-orders/{workOrder}', [WorkOrderController::class, 'update'])->middleware('permission:module.manufacturing.work_orders,edit')->name('work-orders.update');
     Route::delete('/work-orders/{workOrder}', [WorkOrderController::class, 'destroy'])->middleware('permission:module.manufacturing.work_orders,full')->name('work-orders.destroy');
+
+    Route::get('/projects', [ProjectProgressController::class, 'index'])->middleware('permission:module.manufacturing.work_orders')->name('projects.index');
+    Route::get('/projects/{projectCode}', [ProjectProgressController::class, 'show'])->where('projectCode', '[^/]+')->middleware('permission:module.manufacturing.work_orders')->name('projects.show');
+    Route::post('/projects/{projectCode}/progress', [ProjectProgressController::class, 'store'])->where('projectCode', '[^/]+')->middleware('permission:module.manufacturing.work_orders,edit')->name('projects.progress.store');
 
     Route::prefix('sales')->group(function () {
         Route::get('/customers', [CustomerController::class, 'index'])->middleware('permission:module.sales.customers')->name('sales.customers.index');

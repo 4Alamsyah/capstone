@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
 import {
     BookOpen,
     Calculator,
@@ -11,6 +10,7 @@ import {
     Settings,
     ShoppingCart,
 } from 'lucide-vue-next';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
@@ -77,6 +77,7 @@ const HREF_PERMISSION_KEYS: Record<string, string> = {
     '/work-orders/logs': 'module.manufacturing.work_orders',
     '/work-orders/qc-history': 'module.manufacturing.work_orders',
     '/work-orders/lead-time': 'module.manufacturing.work_orders',
+    '/projects': 'module.manufacturing.work_orders',
     '/work-centers': 'module.manufacturing.work_centers',
 
     '/sales/customer-orders': 'module.sales.customer_orders',
@@ -251,6 +252,10 @@ const mainNavItems = computed<NavItem[]>(() => {
                             href: '/work-orders/lead-time',
                         },
                     ],
+                },
+                {
+                    title: t('nav.project_progress'),
+                    href: '/projects',
                 },
                 {
                     title: t('nav.work_center'),

@@ -274,6 +274,21 @@
         .signature td {
             border-right: 1px solid #111;
             height: 90px;
+            vertical-align: bottom;
+            text-align: center;
+            font-size: 11px;
+            padding: 0 8px 6px;
+        }
+
+        .signature .sign-name {
+            border-top: 1px solid #111;
+            padding-top: 3px;
+            margin-top: 56px;
+        }
+
+        .signature .sign-date {
+            margin-top: 4px;
+            text-align: left;
         }
 
         .signature td:last-child {
@@ -405,16 +420,19 @@
         <table class="signature">
             <thead>
                 <tr>
-                    <th>SHIPPER</th>
+                    <th>PENGIRIM (SHIPPER)</th>
                     <th>DRIVER</th>
-                    <th>RECEIVER</th>
+                    <th>PENERIMA (RECEIVER)</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
-                    <td></td>
-                    <td></td>
-                    <td></td>
+                    @foreach (['Nama Pengirim', 'Nama Driver', 'Nama Penerima'] as $label)
+                        <td>
+                            <div class="sign-name">{{ $label }}</div>
+                            <div class="sign-date">Tanggal:</div>
+                        </td>
+                    @endforeach
                 </tr>
             </tbody>
         </table>

@@ -21,6 +21,10 @@ type InvoiceItem = {
     subtotal: string;
     tax_amount: string;
     total_amount: string;
+    pph_label: string | null;
+    pph_rate: string;
+    pph_amount: string;
+    net_amount: string;
     amount_paid: string;
     balance_due: string;
     customer: {
@@ -107,7 +111,7 @@ const canRequestPayment = (invoice: InvoiceItem): boolean => {
 };
 
 const sendInvoice = (invoice: InvoiceItem) => {
-    if (!window.confirm(`Kirim invoice ${invoice.invoice_number}? AR akan tercatat di jurnal dan invoice terkunci dari edit.`)) {
+    if (!window.confirm(`Posting invoice ${invoice.invoice_number}? AR akan tercatat di jurnal dan invoice terkunci dari edit. Invoice tidak dikirim lewat email; kirim PDF-nya ke customer secara manual.`)) {
         return;
     }
 
@@ -137,6 +141,7 @@ const rejectPayment = (invoice: InvoiceItem) => {
 
     if (notes.trim() === '') {
         window.alert('Alasan reject wajib diisi.');
+
         return;
     }
 
@@ -242,7 +247,13 @@ const paginationText = computed(() => {
                                 <td class="py-2 pr-3">{{ invoice.customer_order.co_number ?? '-' }}</td>
                                 <td class="py-2 pr-3">{{ invoice.invoice_date ?? '-' }}</td>
                                 <td class="py-2 pr-3">{{ invoice.due_date ?? '-' }}</td>
-                                <td class="py-2 pr-3 font-semibold">{{ Number(invoice.total_amount).toLocaleString() }} {{ invoice.currency_code }}</td>
+                                <td class="py-2 pr-3">
+                                    <div class="font-semibold">{{ Number(invoice.total_amount).toLocaleString() }} {{ invoice.currency_code }}</div>
+                                    <div v-if="Number(invoice.pph_amount) > 0" class="text-xs text-muted-foreground">
+                                        {{ invoice.pph_label }} {{ Number(invoice.pph_rate) }}%: -{{ Number(invoice.pph_amount).toLocaleString() }}
+                                        <br />Due: {{ Number(invoice.net_amount).toLocaleString() }}
+                                    </div>
+                                </td>
                                 <td class="py-2 pr-3">
                                     <div class="font-mono">{{ Number(invoice.balance_due).toLocaleString() }} {{ invoice.currency_code }}</div>
                                     <div v-if="Number(invoice.amount_paid) > 0" class="text-xs text-muted-foreground">
@@ -288,7 +299,7 @@ const paginationText = computed(() => {
                                             variant="outline"
                                             @click="sendInvoice(invoice)"
                                         >
-                                            Send Invoice
+                                            Post Invoice
                                         </Button>
                                         <Button
                                             v-if="canRequestPayment(invoice)"

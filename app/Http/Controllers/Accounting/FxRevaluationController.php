@@ -156,7 +156,7 @@ class FxRevaluationController extends Controller
                     documentNumber: $invoice->invoice_number,
                     partyName: $invoice->customer?->name,
                     currencyCode: $invoice->currency_code,
-                    outstandingForeign: (float) $invoice->total_amount - (float) ($invoice->amount_paid ?? 0),
+                    outstandingForeign: $invoice->netAmount() - (float) ($invoice->amount_paid ?? 0),
                     carryingRate: (float) ($invoice->carrying_exchange_rate ?? 1),
                     revaluationDate: $revaluationDate,
                     baseCurrencyCode: $baseCurrencyCode,

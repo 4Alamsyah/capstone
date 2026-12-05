@@ -123,7 +123,8 @@ const convertForm = useForm({
     // came from a quotation - saves re-typing it on the PV -> PO handoff.
     quo_no: props.purchaseVoucher.customer_order?.quotation_number ?? '',
     term_payment: props.purchaseVoucher.customer_order?.payment_terms ?? '',
-    notes: '',
+    // Pre-filled from this voucher's approval notes so they carry over to the PO.
+    notes: props.purchaseVoucher.approval_notes ?? '',
     lines: [] as Array<{ purchase_voucher_item_id: number; unit_price: number; remarks: string }>,
 });
 

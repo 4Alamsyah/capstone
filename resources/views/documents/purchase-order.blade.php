@@ -478,7 +478,7 @@
                 <td class="foot-left">
                     <div><strong>Departement</strong> &nbsp; {{ $purchaseOrder->department ?: '-' }}</div>
                     <div style="margin-top: 16px;"><strong>Comment</strong></div>
-                    <div>{{ $purchaseOrder->approval_notes ?? '' }}</div>
+                    <div style="white-space: pre-line;">{{ $purchaseOrder->commentText() }}</div>
                 </td>
                 <td class="foot-right">
                     <div><strong>Accepted</strong></div>
