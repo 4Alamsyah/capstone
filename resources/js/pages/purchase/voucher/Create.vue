@@ -23,6 +23,8 @@ type Line = {
     part_id: number;
     quantity: number;
     unit: string;
+    specification: string;
+    brand: string;
     remarks: string;
 };
 
@@ -50,6 +52,8 @@ const selectedPartId = ref<number | null>(null);
 const selectedQuantity = ref<number>(0);
 const selectedUnit = ref('PCS');
 const selectedRemarks = ref('');
+const selectedSpecification = ref('');
+const selectedBrand = ref('');
 
 const selectedPart = computed(() => {
     if (!selectedPartId.value) {
@@ -62,6 +66,7 @@ const selectedPart = computed(() => {
 const addLine = () => {
     if (!selectedPartId.value || selectedQuantity.value <= 0) {
         window.alert('Pilih part dan masukkan quantity');
+
         return;
     }
 
@@ -70,12 +75,16 @@ const addLine = () => {
     if (existingIndex >= 0) {
         form.lines[existingIndex].quantity = selectedQuantity.value;
         form.lines[existingIndex].unit = selectedUnit.value;
+        form.lines[existingIndex].specification = selectedSpecification.value;
+        form.lines[existingIndex].brand = selectedBrand.value;
         form.lines[existingIndex].remarks = selectedRemarks.value;
     } else {
         form.lines.push({
             part_id: selectedPartId.value,
             quantity: selectedQuantity.value,
             unit: selectedUnit.value,
+            specification: selectedSpecification.value,
+            brand: selectedBrand.value,
             remarks: selectedRemarks.value,
         });
     }
@@ -92,6 +101,8 @@ const resetAddForm = () => {
     selectedQuantity.value = 0;
     selectedUnit.value = 'PCS';
     selectedRemarks.value = '';
+    selectedSpecification.value = '';
+    selectedBrand.value = '';
 };
 
 const handlePartChange = () => {
@@ -167,6 +178,17 @@ const submit = () => {
                                 </select>
                             </div>
 
+                            <div class="grid gap-3 md:grid-cols-2">
+                                <div class="grid gap-2">
+                                    <Label for="item_specification">Specification</Label>
+                                    <Input id="item_specification" v-model="selectedSpecification" placeholder="Default dari deskripsi part" maxlength="500" />
+                                </div>
+                                <div class="grid gap-2">
+                                    <Label for="item_brand">Brand</Label>
+                                    <Input id="item_brand" v-model="selectedBrand" placeholder="Opsional" maxlength="100" />
+                                </div>
+                            </div>
+
                             <div class="grid gap-3 md:grid-cols-[1fr_0.5fr_1fr_auto]">
                                 <div class="grid gap-2">
                                     <Label for="quantity">Quantity <span class="text-destructive">*</span></Label>
@@ -200,6 +222,8 @@ const submit = () => {
                                         <th class="py-2 pr-3">Part</th>
                                         <th class="py-2 pr-3 text-right">Quantity</th>
                                         <th class="py-2 pr-3 text-center">Unit</th>
+                                        <th class="py-2 pr-3">Specification</th>
+                                        <th class="py-2 pr-3">Brand</th>
                                         <th class="py-2 pr-3">Remarks</th>
                                         <th class="py-2 pr-3 text-center">Hapus</th>
                                     </tr>
@@ -216,6 +240,8 @@ const submit = () => {
                                         </td>
                                         <td class="py-2 pr-3 text-right font-mono">{{ formatQty(line.quantity) }}</td>
                                         <td class="py-2 pr-3 text-center">{{ line.unit }}</td>
+                                        <td class="py-2 pr-3 text-muted-foreground">{{ line.specification || '-' }}</td>
+                                        <td class="py-2 pr-3 text-muted-foreground">{{ line.brand || '-' }}</td>
                                         <td class="py-2 pr-3 text-muted-foreground">{{ line.remarks || '-' }}</td>
                                         <td class="py-2 pr-3 text-center">
                                             <button

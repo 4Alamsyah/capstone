@@ -21,6 +21,8 @@ class StorePurchaseVoucherRequest extends FormRequest
             'lines.*.part_id'  => ['required', 'integer', 'exists:parts,id'],
             'lines.*.quantity' => ['required', 'numeric', 'min:0.0001'],
             'lines.*.unit'     => ['nullable', 'string', 'max:20'],
+            'lines.*.specification' => ['nullable', 'string', 'max:500'],
+            'lines.*.brand'    => ['nullable', 'string', 'max:100'],
             'lines.*.remarks'  => ['nullable', 'string', 'max:1000'],
         ];
     }

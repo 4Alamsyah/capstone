@@ -26,6 +26,7 @@ type InvoiceItem = {
     pph_amount: string;
     net_amount: string;
     amount_paid: string;
+    payments: { id: number; payment_number: string; payment_date: string | null; amount: string }[];
     balance_due: string;
     customer: {
         id: number | null;
@@ -258,6 +259,18 @@ const paginationText = computed(() => {
                                     <div class="font-mono">{{ Number(invoice.balance_due).toLocaleString() }} {{ invoice.currency_code }}</div>
                                     <div v-if="Number(invoice.amount_paid) > 0" class="text-xs text-muted-foreground">
                                         Paid: {{ Number(invoice.amount_paid).toLocaleString() }}
+                                    </div>
+                                    <div v-if="invoice.payments.length" class="mt-1 flex flex-col gap-0.5 text-xs">
+                                        <a
+                                            v-for="payment in invoice.payments"
+                                            :key="payment.id"
+                                            :href="`/sales/invoices/payments/${payment.id}/voucher`"
+                                            target="_blank"
+                                            rel="noopener"
+                                            class="underline"
+                                        >
+                                            Income Voucher {{ payment.payment_number }}
+                                        </a>
                                     </div>
                                 </td>
                                 <td class="py-2 pr-3">

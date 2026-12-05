@@ -18,6 +18,7 @@ use App\Models\Stock;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Support\NotificationDispatcher;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -117,6 +118,8 @@ class PurchaseVoucherController extends Controller
                     'part_id' => $part->id,
                     'quantity' => $line['quantity'],
                     'unit' => $line['unit'] ?? 'PCS',
+                    'specification' => $line['specification'] ?? null,
+                    'brand' => $line['brand'] ?? null,
                     'stock_on_hand' => $totalStock,
                     'remarks' => $line['remarks'] ?? null,
                 ]);
@@ -177,6 +180,8 @@ class PurchaseVoucherController extends Controller
                     ],
                     'quantity' => (float) $item->quantity,
                     'unit' => $item->unit,
+                    'specification' => $item->specification ?: $item->part->description,
+                    'brand' => $item->brand,
                     'stock_on_hand' => (float) $item->stock_on_hand,
                     'remarks' => $item->remarks,
                     'is_purchasable' => $item->part->category === Part::CATEGORY_PURCHASE && $item->part->boms->isEmpty(),
@@ -210,6 +215,35 @@ class PurchaseVoucherController extends Controller
                 ])
                 ->values(),
         ]);
+    }
+
+    /**
+     * Printable Purchase Request (PR) form, matching the company's MASTER PURCHASE REQUEST template.
+     */
+    public function document(PurchaseVoucher $purchaseVoucher): \Symfony\Component\HttpFoundation\Response
+    {
+        $purchaseVoucher->loadMissing(['items.part', 'customerOrder.customer']);
+
+        $customer = $purchaseVoucher->customerOrder?->customer;
+
+        $pdf = Pdf::loadView('documents.purchase-request', [
+            'purchaseVoucher' => $purchaseVoucher,
+            'projectName' => $customer?->company_name ?: $customer?->name,
+            'logoDataUri' => $this->companyLogoDataUri(),
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->stream('PR-'.$purchaseVoucher->pv_number.'.pdf');
+    }
+
+    private function companyLogoDataUri(): ?string
+    {
+        $path = public_path('denki.png');
+
+        if (! is_file($path)) {
+            return null;
+        }
+
+        return 'data:image/png;base64,'.base64_encode((string) file_get_contents($path));
     }
 
     public function submit(Request $request, PurchaseVoucher $purchaseVoucher): RedirectResponse

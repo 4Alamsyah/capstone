@@ -37,7 +37,7 @@ class InvoiceController extends Controller
         $status = $request->integer('status');
 
         $invoices = Invoice::query()
-            ->with(['customer:id,name', 'customerOrder:id,co_number', 'items.part:id,part_number,name'])
+            ->with(['customer:id,name', 'customerOrder:id,co_number', 'items.part:id,part_number,name', 'payments:id,payable_type,payable_id,payment_number,payment_date,amount'])
             ->withSum('payments as amount_paid', 'amount')
             ->when($search !== '', function ($builder) use ($search): void {
                 $builder->where(function ($inner) use ($search): void {
@@ -81,6 +81,12 @@ class InvoiceController extends Controller
                     'net_amount' => (string) $invoice->netAmount(),
                     'amount_paid' => (string) $amountPaid,
                     'balance_due' => (string) ($invoice->netAmount() - $amountPaid),
+                    'payments' => $invoice->payments->map(fn (Payment $payment): array => [
+                        'id' => $payment->id,
+                        'payment_number' => $payment->payment_number,
+                        'payment_date' => $payment->payment_date?->format('Y-m-d'),
+                        'amount' => (string) $payment->amount,
+                    ])->values(),
                     'customer' => [
                         'id' => $invoice->customer?->id,
                         'name' => $invoice->customer?->name,
