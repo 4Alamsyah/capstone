@@ -195,6 +195,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/voucher', [PurchaseVoucherController::class, 'store'])->middleware('permission:module.purchase.vouchers,full')->name('purchase.voucher.store');
         Route::get('/voucher/{purchaseVoucher}/document', [PurchaseVoucherController::class, 'document'])->middleware('permission:module.purchase.vouchers')->name('purchase.voucher.document');
         Route::get('/voucher/{purchaseVoucher}', [PurchaseVoucherController::class, 'show'])->middleware('permission:module.purchase.vouchers')->name('purchase.voucher.show');
+        Route::get('/voucher/{purchaseVoucher}/print', [PurchaseVoucherController::class, 'print'])->middleware('permission:module.purchase.vouchers')->name('purchase.voucher.print');
+        Route::patch('/voucher/{purchaseVoucher}/payment-information', [PurchaseVoucherController::class, 'updatePaymentInformation'])->middleware('permission:module.purchase.vouchers,edit')->name('purchase.voucher.payment-information.update');
         Route::post('/voucher/{purchaseVoucher}/submit', [PurchaseVoucherController::class, 'submit'])->middleware('permission:module.purchase.vouchers,edit')->name('purchase.voucher.submit');
         Route::post('/voucher/{purchaseVoucher}/approve', [PurchaseVoucherController::class, 'approve'])
             ->middleware('permission:approve.purchase_voucher')
