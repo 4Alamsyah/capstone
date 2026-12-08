@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\HandleAppearance;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserPermission;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -24,11 +25,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state', 'locale']);
 
         $middleware->web(append: [
-            HandleAppearance::class,
-            HandleLocale::class,
-            EnsureUserIsActive::class,
-            HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
+        SecurityHeaders::class,
+        HandleAppearance::class,
+        HandleLocale::class,
+        EnsureUserIsActive::class,
+        HandleInertiaRequests::class,
+        AddLinkHeadersForPreloadedAssets::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
