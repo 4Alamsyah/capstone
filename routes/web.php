@@ -141,6 +141,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/quotations/{quotation}/edit', [QuotationController::class, 'edit'])->middleware('permission:module.sales.quotations')->name('sales.quotations.edit');
         Route::put('/quotations/{quotation}', [QuotationController::class, 'update'])->middleware('permission:module.sales.quotations,edit')->name('sales.quotations.update');
         Route::delete('/quotations/{quotation}', [QuotationController::class, 'destroy'])->middleware('permission:module.sales.quotations,full')->name('sales.quotations.destroy');
+        Route::post('/quotations/{quotation}/add-parts', [QuotationController::class, 'addParts'])->middleware('permission:module.sales.quotations,edit')->name('sales.quotations.add-parts');
         Route::get('/quotations/{quotation}/document', [QuotationController::class, 'document'])->middleware('permission:module.sales.quotations')->name('sales.quotations.document');
 
         Route::get('/invoices', [InvoiceController::class, 'index'])->middleware('permission:module.sales.invoices')->name('sales.invoices.index');

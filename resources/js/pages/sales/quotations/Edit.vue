@@ -48,7 +48,24 @@ type QuotationEdit = {
     }>;
 };
 
+type OrderInfo = {
+    co_number: string;
+    status_label: string;
+    is_confirmed: boolean;
+    items: Array<{
+        id: number;
+        part_number: string | null;
+        part_name: string | null;
+        quantity: string;
+        unit: string | null;
+        unit_price: string;
+        line_total: string;
+    }>;
+};
+
 type Props = {
+    mode?: 'edit' | 'add_parts';
+    order?: OrderInfo | null;
     quotation: QuotationEdit;
     customers: CustomerOption[];
     parts: PartOption[];
@@ -59,10 +76,13 @@ type Props = {
 
 const props = defineProps<Props>();
 
+const isAddParts = computed(() => props.mode === 'add_parts');
+const existingTotal = computed(() => (props.order?.items ?? []).reduce((sum, item) => sum + Number(item.line_total), 0));
+
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Sales', href: '/sales/customer-orders' },
     { title: 'Quotation List', href: '/sales/quotations' },
-    { title: 'Edit Quotation', href: `/sales/quotations/${props.quotation.id}/edit` },
+    { title: props.mode === 'add_parts' ? 'Tambah Part' : 'Edit Quotation', href: `/sales/quotations/${props.quotation.id}/edit` },
 ];
 
 const form = useForm({
@@ -148,21 +168,36 @@ const lineTotal = (index: number) => {
 };
 
 const subtotal = computed(() => {
-    return form.lines.reduce((sum, _, index) => sum + lineTotal(index), 0);
+    return form.lines.reduce((sum, _, index) => sum + lineTotal(index), 0) + (isAddParts.value ? existingTotal.value : 0);
 });
 
 const submit = () => {
+    if (isAddParts.value) {
+        if (!window.confirm(props.order?.is_confirmed
+            ? 'CO sudah Confirmed. Manufacture order dan purchase voucher untuk part baru akan dibuat otomatis. Lanjutkan?'
+            : 'Tambahkan part ke CO ini?')) {
+            return;
+        }
+
+        form.transform((data) => ({ lines: data.lines })).post(`/sales/quotations/${props.quotation.id}/add-parts`);
+
+        return;
+    }
+
     form.put(`/sales/quotations/${props.quotation.id}`);
 };
 </script>
 
 <template>
-    <Head :title="`Edit Quotation ${props.quotation.quotation_number}`" />
+    <Head :title="`${isAddParts ? 'Tambah Part' : 'Edit Quotation'} ${props.quotation.quotation_number}`" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <Heading title="Edit Quotation" description="Ubah data quotation customer dan item penawaran." />
+                <Heading
+                    :title="isAddParts ? 'Tambah Part' : 'Edit Quotation'"
+                    :description="isAddParts ? 'Quotation ini sudah dikonfirmasi. Hanya penambahan part yang bisa dilakukan, item lama tidak diubah.' : 'Ubah data quotation customer dan item penawaran.'"
+                />
                 <Button variant="outline" as-child>
                     <Link href="/sales/quotations">Back to List</Link>
                 </Button>
@@ -172,10 +207,37 @@ const submit = () => {
                 <div class="mb-5 flex flex-wrap items-center gap-3 rounded-md bg-muted/40 px-3 py-2">
                     <span class="text-xs text-muted-foreground">Quotation Number</span>
                     <span class="font-mono text-sm font-semibold">{{ props.quotation.quotation_number }}</span>
+                    <template v-if="isAddParts && order">
+                        <span class="text-xs text-muted-foreground">CO</span>
+                        <span class="font-mono text-sm font-semibold">{{ order.co_number }}</span>
+                        <span class="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">{{ order.status_label }}</span>
+                    </template>
+                </div>
+
+                <div v-if="isAddParts && order" class="mb-5 rounded-md border border-sidebar-border/70 p-3">
+                    <h3 class="mb-2 text-sm font-semibold">Item saat ini (tidak bisa diubah)</h3>
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="border-b border-sidebar-border/70 text-left text-xs text-muted-foreground">
+                                <th class="py-1 pr-3">Part</th>
+                                <th class="py-1 pr-3">Qty</th>
+                                <th class="py-1 pr-3 text-right">Unit Price</th>
+                                <th class="py-1 text-right">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="item in order.items" :key="item.id" class="border-b border-sidebar-border/40 last:border-0">
+                                <td class="py-1 pr-3">{{ item.part_number || '-' }} - {{ item.part_name || '-' }}</td>
+                                <td class="py-1 pr-3">{{ Number(item.quantity) }} {{ item.unit }}</td>
+                                <td class="py-1 pr-3 text-right">{{ Number(item.unit_price).toLocaleString() }}</td>
+                                <td class="py-1 text-right">{{ Number(item.line_total).toLocaleString() }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
 
                 <form class="space-y-5" @submit.prevent="submit">
-                    <div class="grid gap-4 md:grid-cols-2">
+                    <div v-if="!isAddParts" class="grid gap-4 md:grid-cols-2">
                         <div class="grid gap-2">
                             <Label for="customer_id">Customer <span class="text-destructive">*</span></Label>
                             <select
@@ -246,9 +308,11 @@ const submit = () => {
 
                     <div class="rounded-md border border-sidebar-border/70 p-3">
                         <div class="mb-3 flex items-center justify-between">
-                            <h3 class="text-sm font-semibold">Quotation Lines</h3>
+                            <h3 class="text-sm font-semibold">{{ isAddParts ? 'Part yang ditambahkan' : 'Quotation Lines' }}</h3>
                             <Button type="button" variant="outline" size="sm" @click="addLine">+ Add Line</Button>
                         </div>
+
+                        <InputError :message="form.errors.lines" class="mb-2" />
 
                         <div class="space-y-3">
                             <div v-for="(line, index) in form.lines" :key="index" class="rounded-md border border-sidebar-border/50 p-3">
@@ -302,7 +366,7 @@ const submit = () => {
                         </div>
                     </div>
 
-                    <div class="grid gap-2">
+                    <div v-if="!isAddParts" class="grid gap-2">
                         <Label for="notes">Notes</Label>
                         <textarea
                             id="notes"
@@ -323,7 +387,7 @@ const submit = () => {
                         <Button type="button" variant="outline" as-child>
                             <Link href="/sales/quotations">Cancel</Link>
                         </Button>
-                        <Button type="submit" :disabled="form.processing">Update Quotation</Button>
+                        <Button type="submit" :disabled="form.processing">{{ isAddParts ? 'Tambah Part' : 'Update Quotation' }}</Button>
                     </div>
                 </form>
             </div>

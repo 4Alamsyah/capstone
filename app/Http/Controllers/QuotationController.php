@@ -8,7 +8,11 @@ use App\Models\Customer;
 use App\Models\CustomerOrder;
 use App\Models\CustomerOrderItem;
 use App\Models\Currency;
+use App\Models\Bom;
 use App\Models\Part;
+use App\Models\User;
+use App\Services\CoProductionGenerator;
+use App\Support\NotificationDispatcher;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -64,6 +68,7 @@ class QuotationController extends Controller
                 'id' => $quote->id,
                 'quotation_number' => $quote->quotation_number ?: $quote->co_number,
                 'is_confirmed' => $quote->status !== CustomerOrder::STATUS_QUOTATION,
+                'can_add_parts' => $this->canAddParts($quote),
                 'co_number' => $quote->status !== CustomerOrder::STATUS_QUOTATION ? $quote->co_number : null,
                 'status_label' => $quote->status !== CustomerOrder::STATUS_QUOTATION ? (CustomerOrder::statusLabels()[$quote->status] ?? 'Confirmed') : 'Quotation',
                 'order_date' => $quote->order_date?->format('Y-m-d'),
@@ -109,18 +114,45 @@ class QuotationController extends Controller
         ]));
     }
 
+    /**
+     * A converted quotation (now a CO) can still receive extra parts while it is
+     * Registered or Confirmed - after Picking the goods are already moving.
+     */
+    private function canAddParts(CustomerOrder $order): bool
+    {
+        return (bool) $order->quotation_number
+            && in_array($order->status, [CustomerOrder::STATUS_REGISTERED, CustomerOrder::STATUS_CONFIRMED], true);
+    }
+
     public function edit(CustomerOrder $quotation): Response
     {
-        if ($quotation->status !== CustomerOrder::STATUS_QUOTATION) {
+        $addPartsMode = $quotation->status !== CustomerOrder::STATUS_QUOTATION;
+
+        if ($addPartsMode && ! $this->canAddParts($quotation)) {
             abort(404);
         }
 
         $quotation->loadMissing(['items.part']);
 
         return Inertia::render('sales/quotations/Edit', $this->buildFormPayload([
+            'mode' => $addPartsMode ? 'add_parts' : 'edit',
+            'order' => $addPartsMode ? [
+                'co_number' => $quotation->co_number,
+                'status_label' => CustomerOrder::statusLabels()[$quotation->status] ?? '',
+                'is_confirmed' => $quotation->status === CustomerOrder::STATUS_CONFIRMED,
+                'items' => $quotation->items->map(fn (CustomerOrderItem $item): array => [
+                    'id' => $item->id,
+                    'part_number' => $item->part?->part_number,
+                    'part_name' => $item->part?->name,
+                    'quantity' => (string) $item->quantity,
+                    'unit' => $item->unit,
+                    'unit_price' => (string) $item->unit_price,
+                    'line_total' => (string) $item->line_total,
+                ])->values(),
+            ] : null,
             'quotation' => [
                 'id' => $quotation->id,
-                'quotation_number' => $quotation->co_number,
+                'quotation_number' => $quotation->quotation_number ?: $quotation->co_number,
                 'customer_id' => $quotation->customer_id,
                 'order_date' => $quotation->order_date?->format('Y-m-d'),
                 'delivery_date' => $quotation->delivery_date?->format('Y-m-d'),
@@ -128,7 +160,7 @@ class QuotationController extends Controller
                 'payment_terms' => $quotation->payment_terms,
                 'currency_code' => $quotation->currency_code,
                 'notes' => $quotation->notes,
-                'lines' => $quotation->items->map(fn (CustomerOrderItem $item): array => [
+                'lines' => $addPartsMode ? [] : $quotation->items->map(fn (CustomerOrderItem $item): array => [
                     'part_id' => $item->part_id,
                     'quantity' => (string) $item->quantity,
                     'unit_price' => (string) $item->unit_price,
@@ -270,6 +302,133 @@ class QuotationController extends Controller
         $quotation->delete();
 
         return to_route('sales.quotations.index')->with('success', 'Quotation berhasil dihapus.');
+    }
+
+    public function addParts(Request $request, CustomerOrder $quotation): RedirectResponse
+    {
+        if (! $this->canAddParts($quotation)) {
+            return to_route('sales.quotations.index')->with('error', 'Part hanya bisa ditambahkan selama status CO masih Registered atau Confirmed.');
+        }
+
+        $validated = $request->validate([
+            'lines' => ['required', 'array', 'min:1'],
+            'lines.*.part_id' => ['required', 'integer', 'exists:parts,id'],
+            'lines.*.quantity' => ['required', 'numeric', 'min:0.0001'],
+            'lines.*.unit' => ['nullable', 'string', 'max:20'],
+            'lines.*.unit_price' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $isConfirmed = $quotation->status === CustomerOrder::STATUS_CONFIRMED;
+        $activeBoms = collect();
+
+        if ($isConfirmed) {
+            $activeBoms = Bom::query()
+                ->where('is_active', true)
+                ->whereIn('part_id', collect($validated['lines'])->pluck('part_id'))
+                ->get(['id', 'part_id'])
+                ->keyBy('part_id');
+
+            $missing = Part::query()
+                ->whereIn('id', collect($validated['lines'])->pluck('part_id')->unique())
+                ->get(['id', 'part_number', 'name'])
+                ->reject(fn (Part $part): bool => $activeBoms->has($part->id));
+
+            if ($missing->isNotEmpty()) {
+                return back()->withErrors([
+                    'lines' => 'CO sudah Confirmed. Part berikut belum punya BOM aktif: '
+                        .$missing->map(fn (Part $part): string => trim($part->part_number.' - '.$part->name))->implode(', '),
+                ]);
+            }
+        }
+
+        $created = collect();
+        $result = ['work_orders' => [], 'pv' => null, 'skipped_parts' => []];
+
+        DB::transaction(function () use ($validated, $quotation, $isConfirmed, $activeBoms, &$created, &$result, $request): void {
+            $parts = Part::query()
+                ->whereIn('id', collect($validated['lines'])->pluck('part_id'))
+                ->withSum('stocks as total_stock', 'quantity')
+                ->get(['id'])
+                ->keyBy('id');
+
+            $added = 0.0;
+            $allocated = [];
+
+            foreach ($validated['lines'] as $line) {
+                $part = $parts->get($line['part_id']);
+
+                if (! $part instanceof Part) {
+                    continue;
+                }
+
+                $quantity = (float) $line['quantity'];
+                $unitPrice = (float) $line['unit_price'];
+                $lineTotal = $quantity * $unitPrice;
+                $added += $lineTotal;
+
+                $stockOnHand = (int) ($part->total_stock ?? 0);
+                $remaining = max(0.0, $stockOnHand - ($allocated[$part->id] ?? 0.0));
+                $allocated[$part->id] = ($allocated[$part->id] ?? 0.0) + $quantity;
+
+                $created->push(CustomerOrderItem::query()->create([
+                    'customer_order_id' => $quotation->id,
+                    'part_id' => $part->id,
+                    'quantity' => $quantity,
+                    'unit' => strtoupper((string) ($line['unit'] ?? 'PCS')),
+                    'unit_price' => $unitPrice,
+                    'line_total' => $lineTotal,
+                    'stock_on_hand' => $stockOnHand,
+                    'requires_mo' => $remaining < $quantity,
+                ]));
+            }
+
+            $quotation->update(['subtotal' => (float) $quotation->subtotal + $added]);
+
+            if ($isConfirmed) {
+                $result = app(CoProductionGenerator::class)->generate(
+                    $quotation,
+                    $created,
+                    true,
+                    $activeBoms,
+                    $request->user()?->id,
+                );
+            }
+        });
+
+        foreach ($result['work_orders'] as $workOrder) {
+            NotificationDispatcher::notifyModule(
+                User::PERMISSION_MODULE_MANUFACTURING_WORK_ORDERS,
+                'wo_generated',
+                'Manufacture Order Otomatis Dibuat',
+                "MO {$workOrder->wo_number} otomatis dibuat dari penambahan part CO {$quotation->co_number}.",
+                route('work-orders.show', $workOrder),
+                $request->user()?->id,
+            );
+        }
+
+        if ($result['pv']) {
+            NotificationDispatcher::notifyModule(
+                User::PERMISSION_MODULE_PURCHASE_VOUCHERS,
+                'pv_generated',
+                'Purchase Voucher Otomatis Dibuat',
+                "PV {$result['pv']->pv_number} otomatis dibuat dari penambahan part CO {$quotation->co_number}.",
+                route('purchase.voucher.show', $result['pv']),
+                $request->user()?->id,
+            );
+        }
+
+        $message = $created->count().' part ditambahkan ke '.$quotation->co_number.'.';
+        if ($result['work_orders'] !== []) {
+            $message .= ' '.count($result['work_orders']).' manufacture order dibuat.';
+        }
+        if ($result['pv']) {
+            $message .= ' Purchase Voucher dibuat untuk material yang kurang.';
+        }
+        if ($result['skipped_parts'] !== []) {
+            $message .= ' Part yang sudah punya manufacture order dari CO ini tidak dibuatkan MO baru, qty MO lama perlu disesuaikan manual.';
+        }
+
+        return to_route('sales.quotations.index')->with('success', $message);
     }
 
     public function document(CustomerOrder $quotation): \Symfony\Component\HttpFoundation\Response

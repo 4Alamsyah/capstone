@@ -12,6 +12,7 @@ type QuotationItem = {
     id: number;
     quotation_number: string;
     is_confirmed: boolean;
+    can_add_parts: boolean;
     co_number: string | null;
     status_label: string;
     order_date: string | null;
@@ -199,6 +200,9 @@ const paginationText = computed(() => {
                                         </Button>
                                         <Button v-if="!quotation.is_confirmed" size="sm" variant="outline" as-child>
                                             <Link :href="`/sales/quotations/${quotation.id}/edit`">Edit</Link>
+                                        </Button>
+                                        <Button v-if="quotation.can_add_parts" size="sm" variant="outline" as-child>
+                                            <Link :href="`/sales/quotations/${quotation.id}/edit`">+ Tambah Part</Link>
                                         </Button>
                                         <Button v-if="!quotation.is_confirmed" size="sm" variant="destructive" @click="deleteQuotation(quotation)">Delete</Button>
                                     </div>

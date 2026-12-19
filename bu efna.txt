@@ -1,0 +1,51 @@
+bu efna
+
+DUE DATE PROJECT
+
+
+MATERIAL & JASA
+MATERIAL
+JASA
+
+INVOICE TAMBAH KETERANGAN
+
+
+PART INVENTORY TAMBAH JASA DI TYPENYA
+
+payment voucher 
+
+UNIT DI PART REGISTER
+
+
+
+-----------------------------
+05/12/2026
+
+1. po degenerate dari co dan langsung mucul kode project
+2. pada approve co dan klo blm ada bom klo statusnya pak murthado jangan ke bom..nanti langusng ke co lagi..tapi akan ada reminder ke project manager untuk membuat bom dari co yang belum ada bom tersebut 
+
+di quotation nama project bukan nama item
+
+edit quotation untuk nambah part Ketika sudah di konfirmasi 
+
+part ada customer jadi bisa filter part untuk di pakai untuk
+
+detail progress dari kedatangan material dan proses 
+
+jasa ditambahkan pada quotation masuk bom (per item)
+format output quotation pake, 
+ada quotation jasa saja.....
+
+part tambahkan account 
+
+account -> jurnal  / penjualan dan pembelian  -> gl -> balance sheet 
+cash flow
+
+
+absensi kyk biasa..
+
+
+
+
+
+
